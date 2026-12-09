@@ -80,7 +80,13 @@ function barcodeCode(d) {
   return `${resort} · ${day}${MONTHS[Number(month) - 1]?.toUpperCase() || ""}${year.slice(-2)}`;
 }
 
-export default function TicketWeekListing({ d, includeFlightCosts = false, earlyArrival = false, favorited = false, onToggleFavorite }) {
+// showFlights=false (the hiking page) drops the Google Flights link even when a
+// same-date ski quote happens to join onto a trek; tripWording swaps the
+// week-and-coaching vocabulary of ski packages for trip wording.
+export default function TicketWeekListing({
+  d, includeFlightCosts = false, earlyArrival = false, favorited = false, onToggleFavorite,
+  showFlights = true, tripWording = false,
+}) {
   const [open, setOpen] = useState(false);
   const [pulse, setPulse] = useState(false);
   const detailsId = useId();
@@ -96,7 +102,7 @@ export default function TicketWeekListing({ d, includeFlightCosts = false, early
   const soldOut = Number(d.seats_left) <= 0;
   const totalPrice = d.price + (hasFlight ? d.flight_price : 0);
   const seatsTier = soldOut ? "sold-out" : d.seats_left <= 2 ? "critical" : d.seats_left <= 5 ? "low" : "ok";
-  const googleFlights = googleFlightsUrl(d);
+  const googleFlights = showFlights ? googleFlightsUrl(d) : null;
   const compactFlightLine = [
     `${fmtShortDate(d.flight_depart_date)} – ${fmtShortDate(d.flight_return_date, true)}`,
     outboundRoute(d),
@@ -148,14 +154,14 @@ export default function TicketWeekListing({ d, includeFlightCosts = false, early
               <div className="ticket-region">{d.region}</div>
             </div>
             <div className="ticket-when">
-              <span className="ticket-label">Week of</span>
+              <span className="ticket-label">{tripWording ? "Starts" : "Week of"}</span>
               <span className="ticket-date">{fmtDate(d.start_date)}</span>
             </div>
           </div>
-          <div className="ticket-facts">
+          <div className={`ticket-facts${tripWording ? " ticket-facts-trip" : ""}`}>
             <div><span className="ticket-label">Level</span><span className="ticket-value">{levelTier(d.level)}</span></div>
-            <div><span className="ticket-label">Coaching</span><span className="ticket-value">{coachingLabel(d.instruction_type)}</span></div>
-            <div><span className="ticket-label">Stay</span><span className="ticket-value">{d.days}d / {d.nights}n{includeFlightCosts && hasFlight && earlyArrival ? " (+1)" : ""}</span></div>
+            {!tripWording && <div><span className="ticket-label">Coaching</span><span className="ticket-value">{coachingLabel(d.instruction_type)}</span></div>}
+            <div><span className="ticket-label">{tripWording ? "Duration" : "Stay"}</span><span className="ticket-value">{d.days}d / {d.nights}n{includeFlightCosts && hasFlight && earlyArrival ? " (+1)" : ""}</span></div>
             <div><span className="ticket-label">Age</span><span className="ticket-value">{d.age_min}–{d.age_max}</span></div>
           </div>
         </div>

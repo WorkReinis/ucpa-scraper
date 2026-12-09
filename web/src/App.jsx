@@ -90,6 +90,42 @@ const SORTS = [
   { value: "soonest", label: "Soonest" },
 ];
 
+// The app's pages, one per catalogue section (src/activities.mjs SECTIONS).
+// Winter is the original page, unchanged: flights, early arrival, coaching.
+// Hiking runs all year in France and abroad with no flight quotes, so its page
+// drops everything flight-related and words its cards for trips, not weeks.
+const PAGES = {
+  winter: {
+    section: "winter",
+    href: "#/",
+    navLabel: "Winter sports",
+    title: "UCPA Tracker",
+    tagline: "Ski, board, and the flight to get there",
+    flights: true,
+    footerLine: "Your next mountain week, made simpler.",
+    emptyTitle: "No weeks match",
+    emptyBody: "Try loosening a filter or two to see more of the season.",
+  },
+  hiking: {
+    section: "hiking",
+    href: "#/hiking",
+    navLabel: "Hiking & trekking",
+    title: "UCPA Tracker · Hiking & trekking",
+    tagline: "Treks and hiking trips, in France and abroad",
+    flights: false,
+    footerLine: "Your next trail, made simpler.",
+    emptyTitle: "No trips match",
+    emptyBody: "Try loosening a filter or two to see more trips.",
+  },
+};
+
+// Hash routing (#/hiking) so the static GitHub Pages build needs no server
+// rewrites, and the bare URL -- every existing bookmark -- stays the ski page.
+function pageFromHash() {
+  const id = window.location.hash.replace(/^#\/?/, "");
+  return Object.hasOwn(PAGES, id) ? id : "winter";
+}
+
 const LISTINGS_PER_PAGE = 20;
 // Ticket cards are now the product UI. The legacy card and its selector stay
 // wired behind this flag so the comparison view can be restored without
@@ -113,11 +149,45 @@ function hasActiveFilters(filters, favOnly) {
 }
 
 export default function App() {
+  const [pageId, setPageId] = useState(pageFromHash);
+  useEffect(() => {
+    const onHashChange = () => {
+      setPageId(pageFromHash());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+  useEffect(() => {
+    document.title = PAGES[pageId].title;
+  }, [pageId]);
+  // Keyed by page: each page starts with its own filters, data and changelog.
+  return <CatalogPage key={pageId} page={PAGES[pageId]} />;
+}
+
+function SectionNav({ current }) {
+  return (
+    <nav className="section-nav" aria-label="Catalogue">
+      {Object.values(PAGES).map((p) => (
+        <a
+          key={p.section}
+          href={p.href}
+          className={`section-nav-link${p.section === current ? " active" : ""}`}
+          aria-current={p.section === current ? "page" : undefined}
+        >
+          {p.navLabel}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function CatalogPage({ page }) {
   const [meta, setMeta] = useState(null);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [weeks, setWeeks] = useState([]);
   const [visibleWeeks, setVisibleWeeks] = useState(LISTINGS_PER_PAGE);
-  const [includeFlightCosts, setIncludeFlightCosts] = useState(true);
+  const [includeFlightCosts, setIncludeFlightCosts] = useState(page.flights);
   const [favorites, toggleFavorite] = useFavorites();
   const [favOnly, setFavOnly] = useState(false);
   const [layout, setLayout] = useState("compact");
@@ -129,8 +199,8 @@ export default function App() {
   const requestId = useRef(0);
 
   useEffect(() => {
-    getFilters().then(setMeta).catch((e) => setError(e.message));
-  }, []);
+    getFilters(page.section).then(setMeta).catch((e) => setError(e.message));
+  }, [page.section]);
 
   const dataFilterKey = JSON.stringify({
     resort: filters.resort,
@@ -151,7 +221,7 @@ export default function App() {
     // was the actual source of the flicker, not the loading indicator itself.
     const t = setTimeout(() => {
       setLoading(true);
-      getWeeks({ ...JSON.parse(dataFilterKey), sort: "price_asc" })
+      getWeeks({ ...JSON.parse(dataFilterKey), sort: "price_asc" }, page.section)
         .then((data) => {
           if (id === requestId.current) setWeeks(data);
         })
@@ -163,7 +233,7 @@ export default function App() {
         });
     }, 200);
     return () => clearTimeout(t);
-  }, [dataFilterKey]);
+  }, [dataFilterKey, page.section]);
 
   // A changed filter, sort, or the favorites-only view starts the listing
   // from the top again. This avoids carrying a previously expanded result
@@ -222,9 +292,10 @@ export default function App() {
             </span>
             <div className="brand-copy">
               <span className="brand-text">UCPA Tracker</span>
-              <span className="brand-tagline">Ski, board, hike, and the flight to get there</span>
+              <span className="brand-tagline">{page.tagline}</span>
             </div>
           </div>
+          <SectionNav current={page.section} />
           <button type="button" className="changelog-nav-button" onClick={() => setShowChangelog(true)}>
             <span className="changelog-nav-icon" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
@@ -268,6 +339,7 @@ export default function App() {
               meta={meta}
               value={filters}
               onChange={setFilters}
+              showFlights={page.flights}
               includeFlightCosts={includeFlightCosts}
               onIncludeFlightCostsChange={setIncludeFlightCosts}
               showFlightToggle={SHOW_FLIGHT_COST_TOGGLE}
@@ -345,12 +417,12 @@ export default function App() {
               <div className="empty-state">
                 <div className="empty-state-icon">{IconSearch}</div>
                 <div className="empty-state-title">
-                  {favOnly && favorites.length === 0 ? "No favorites yet" : "No weeks match"}
+                  {favOnly && favorites.length === 0 ? "No favorites yet" : page.emptyTitle}
                 </div>
                 <div className="empty-state-body">
                   {favOnly && favorites.length === 0
                     ? "Tap the heart on any listing to save it here for later."
-                    : "Try loosening a filter or two to see more of the season."}
+                    : page.emptyBody}
                 </div>
                 {filtersActive && (
                   <button type="button" className="clear-all-button" onClick={handleClearAll}>Clear filters</button>
@@ -363,6 +435,8 @@ export default function App() {
                 d,
                 includeFlightCosts,
                 earlyArrival: filters.earlyArrival,
+                showFlights: page.flights,
+                tripWording: !page.flights,
                 favorited: favorites.includes(weekKey(d)),
                 onToggleFavorite: () => toggleFavorite(weekKey(d)),
               };
@@ -398,7 +472,7 @@ export default function App() {
               </div>
             </div>
           </section>
-          <section className="refresh-tracker" aria-label="Flight price refresh schedule">
+          {page.flights && <section className="refresh-tracker" aria-label="Flight price refresh schedule">
             <span className="refresh-tracker-icon refresh-tracker-icon-flight">{IconPlane}</span>
             <div className="refresh-tracker-copy">
               <div className="refresh-tracker-head">
@@ -410,10 +484,10 @@ export default function App() {
                 <span>Next <b>{nextFlightRefresh(meta?.lastFlightsRefreshAt, new Date(), refreshSchedule.flightDays, refreshSchedule.time, refreshSchedule.timeZone)}</b></span>
               </div>
             </div>
-          </section>
+          </section>}
           <div className="footer-brand">
             <div className="footer-brand-copy">
-              <strong>Your next mountain week, made simpler.</strong>
+              <strong>{page.footerLine}</strong>
               <span>
                 Independent planner · Data from <a href="https://www.ucpa.com/" target="_blank" rel="noreferrer">UCPA</a> · Flights via Google Flights
               </span>
@@ -443,6 +517,7 @@ export default function App() {
             meta={meta}
             value={filters}
             onChange={setFilters}
+            showFlights={page.flights}
             includeFlightCosts={includeFlightCosts}
             onIncludeFlightCostsChange={setIncludeFlightCosts}
             showFlightToggle={SHOW_FLIGHT_COST_TOGGLE}

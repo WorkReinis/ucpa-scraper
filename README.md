@@ -84,6 +84,19 @@ things differ from the ski sources:
   land-only or with a flight from Paris; as everywhere else here, the
   stored per-date price is the land-only ("hors transport") one.
 
+### A page of its own
+
+Hiking has its own page, reached from the navbar ("Winter sports" |
+"Hiking & trekking", `#/hiking`), so the winter page is exactly what it was
+before hiking was scraped. Pages are declared as `SECTIONS` in
+`src/activities.mjs`: a section lists its activities, and the winter section
+is everything no other section claims. Every catalogue query takes a
+`section` (the API reads `?section=hiking`; no parameter means winter), and
+the static export writes winter to `web/public/data/` as before and each
+other section to its own folder (`web/public/data/hiking/`). The hiking page
+has no flight controls, says "Starts" and "Duration" rather than "Week of" and
+"Stay", and drops the ski-only Coaching fact.
+
 Trips abroad also exposed a product-code bug: URLs like
 `/sejour/nepal/paaktmm44-...` used to be read as code `nepal`, merging
 eleven Nepal treks into one product. `src/listing.mjs` now recognises a
@@ -139,7 +152,8 @@ For a single deployable process: `npm run build --prefix web`, then
 ## GitHub Pages hosting
 
 The hosted app is a static snapshot: GitHub Actions runs the same SQLite
-scraper, exports `catalog.json` and `filters.json`, then deploys the React
+scraper, exports `catalog.json` and `filters.json` (one pair per page:
+`data/` for winter, `data/hiking/` for hiking), then deploys the React
 build to GitHub Pages. Filtering, sorting, favorites, and the 20-row load-more
 pagination happen in the browser. The SQLite database itself is never
 published.

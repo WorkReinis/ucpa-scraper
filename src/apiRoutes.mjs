@@ -10,6 +10,17 @@ import { runScrape } from "./scrape.mjs";
 import { runFlightRefresh } from "./flights.mjs";
 import { getFiltersData, getWeeksData } from "./catalog.mjs";
 import { configuredProviders } from "./providers/index.mjs";
+import { SECTIONS } from "./activities.mjs";
+
+// ?section=hiking selects a page's catalogue (see SECTIONS); absent = winter.
+function sectionParam(req, res) {
+  const section = req.query.section;
+  if (section != null && !Object.hasOwn(SECTIONS, section)) {
+    res.status(400).json({ error: `unknown section: ${section}` });
+    return undefined;
+  }
+  return section ?? null;
+}
 
 // Reads ucpa.db directly on every request -- there's no caching layer because
 // there's no need for one: a few hundred rows, one scrape a day.
@@ -27,7 +38,11 @@ export function createApiApp() {
   // grouping itself -- built from what's actually in the DB, not a hardcoded
   // list that drifts as UCPA adds/removes products.
   app.get("/api/filters", (req, res) => {
-    res.json(getFiltersData(db, { flightsConfigured: configuredProviders().length > 0 }));
+    const section = sectionParam(req, res);
+    if (section === undefined) return;
+    res.json(getFiltersData(db, {
+      flightsConfigured: configuredProviders().length > 0, section: section ?? undefined,
+    }));
   });
 
   // The primary listing: one row per (product, specific week), not grouped by
@@ -35,7 +50,9 @@ export function createApiApp() {
   // Explicit zero-stock weeks are returned after bookable weeks so the UI can
   // show genuine sell-outs. We do not infer sold-out from a missing offer.
   app.get("/api/weeks", (req, res) => {
-    res.json(getWeeksData(db, req.query));
+    const section = sectionParam(req, res);
+    if (section === undefined) return;
+    res.json(getWeeksData(db, { ...req.query, section: section ?? undefined }));
   });
 
   // Runs the real scraper against the live site (~1-2 minutes for the current
