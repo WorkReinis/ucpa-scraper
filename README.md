@@ -95,7 +95,10 @@ is everything no other section claims. Every catalogue query takes a
 the static export writes winter to `web/public/data/` as before and each
 other section to its own folder (`web/public/data/hiking/`). The hiking page
 has no flight controls, says "Starts" and "Duration" rather than "Week of" and
-"Stay", and drops the ski-only Coaching fact.
+"Stay", drops the ski-only Coaching fact, keeps UCPA's French titles (the
+ski phrase rules only half-translated them), and adds a Duration filter
+(2-4, 5-6, 7-8, 9-13, 14-16, 17+ days; bands in `src/durations.mjs`, opted
+into per section with `durationFilter`).
 
 Trips abroad also exposed a product-code bug: URLs like
 `/sejour/nepal/paaktmm44-...` used to be read as code `nepal`, merging

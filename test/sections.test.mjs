@@ -21,7 +21,7 @@ const ski = {
 
 const trek = {
   code: "paaktmm44", site_code: "ktm", url: "https://www.ucpa.com/sejour/nepal/paaktmm44-langtang",
-  title: "Lacs sacrés du Langtang", activity: "Trek-Randonnée pédestre", level: "Randonnée - Niveau 3",
+  title: "Lacs sacrés du Langtang, des Alpes du Sud au Népal", activity: "Trek-Randonnée pédestre", level: "Randonnée - Niveau 3",
   age_min: 18, age_max: 55, country: null, resort: "Népal", region: "Asie",
   days: 15, nights: 12, transport_included: true, list_price: 2540, price: 2540, discount_pct: 0,
   first_week_dm: "20/02",
@@ -68,6 +68,8 @@ test("the hiking page sees only hiking", () => {
 
   const weeks = getWeeksData(db, { section: "hiking" });
   assert.deepEqual(weeks.map((row) => row.code), [trek.code]);
+  // Ski phrase rules must not half-translate French trek titles.
+  assert.equal(weeks[0].title, trek.title);
   assert.deepEqual(weeks[0].activity_groups, ["Hiking & trekking"]);
 
   const filters = getFiltersData(db, { section: "hiking" });
@@ -95,5 +97,42 @@ test("an unknown section is refused, not served as winter", () => {
   assert.throws(() => sectionById("surf"), /unknown section: surf/);
   const db = open(":memory:");
   assert.throws(() => getWeeksData(db, { section: "surf" }), /unknown section/);
+  db.close();
+});
+
+test("the hiking page filters by trip length; the winter page has no duration filter", async () => {
+  const { filterCatalog } = await import("../web/src/staticCatalog.js");
+  const db = open(":memory:");
+  const runId = startRun(db, "fixture");
+  upsert(db, runId, ski);
+  upsert(db, runId, trek); // 15 days
+  upsert(db, runId, { ...trek, code: "41377", days: 5, nights: 4 });
+  upsert(db, runId, { ...trek, code: "41378", days: 20, nights: 17 });
+  upsertWeek(db, week(ski.code, 40, 7, 837));
+  upsertWeek(db, week(trek.code, 70, 12, 1844));
+  upsertWeek(db, week("41377", 50, 4, 500));
+  upsertWeek(db, week("41378", 90, 17, 2900));
+  finishRun(db, runId, 4);
+
+  const filters = getFiltersData(db, { section: "hiking" });
+  assert.deepEqual(filters.durationGroups, ["5-6", "14-16", "17-"]);
+  assert.deepEqual(filters.durationCounts, { "5-6": 1, "14-16": 1, "17-": 1 });
+  assert.equal("durationGroups" in getFiltersData(db), false);
+
+  const all = getWeeksData(db, { section: "hiking" });
+  for (const [duration, codes] of [
+    [["5-6"], ["41377"]],
+    [["17-"], ["41378"]],
+    [["5-6", "14-16"], ["41377", trek.code]],
+    [["2-4"], []],
+    [["junk"], []],
+  ]) {
+    const live = getWeeksData(db, { section: "hiking", duration });
+    assert.deepEqual(live.map((row) => row.code).sort(), codes.sort(), JSON.stringify(duration));
+    // The hosted (static) site filters the same way.
+    assert.deepEqual(filterCatalog(all, { duration }), live, `static ${JSON.stringify(duration)}`);
+  }
+  // A single value arrives from the API as a plain string.
+  assert.deepEqual(getWeeksData(db, { section: "hiking", duration: "17-" }).map((row) => row.code), ["41378"]);
   db.close();
 });

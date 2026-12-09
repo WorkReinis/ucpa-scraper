@@ -1,3 +1,10 @@
+// Same band ids as src/durations.mjs: "5-6" is 5 to 6 days, "17-" is 17 or more.
+function inDurationBand(days, band) {
+  const match = /^(\d+)-(\d*)$/.exec(band);
+  if (!match || !Number.isFinite(days)) return false;
+  return days >= Number(match[1]) && (match[2] === "" || days <= Number(match[2]));
+}
+
 export function matchesCatalogFilters(row, filters) {
   if (filters.resort?.length && !filters.resort.includes(row.resort)) return false;
   if (filters.activity?.length && !filters.activity.some((group) => row.activity_groups?.includes(group))) return false;
@@ -5,6 +12,7 @@ export function matchesCatalogFilters(row, filters) {
   if (filters.instructionType?.length && !filters.instructionType.includes(row.instruction_type)) return false;
   if (filters.month?.length && !filters.month.includes(row.start_date?.slice(0, 7))) return false;
   if (filters.ageGroup?.length && !filters.ageGroup.includes(`${row.age_min}-${row.age_max}`)) return false;
+  if (filters.duration?.length && !filters.duration.some((band) => inDurationBand(row.days, band))) return false;
   if (filters.minPrice && row.price < Number(filters.minPrice)) return false;
   if (filters.maxPrice && row.price > Number(filters.maxPrice)) return false;
   return true;

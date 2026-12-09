@@ -1,5 +1,16 @@
 # CLAUDE.md
 
+## Working agreement: commit, open PRs and merge without asking
+
+The owner has said (2026-12-09) that for this project, committing, pushing
+the working branch, opening a pull request and merging it are routine and
+need no sign-off. When a change is done and checked (tests, web lint, and
+for data or UI changes `export:static` + `verify:static` and a look at the
+page), commit it, open the PR and squash-merge it, then report what
+shipped. Still stop and ask before anything that touches the `data`
+branch or `ucpa.db` by hand (see below), force-pushes, or deleting
+branches, workflows or data.
+
 ## Critical: never force-publish `ucpa.db` over the `data` branch
 
 `ucpa.db` is gitignored — it is never committed to `main`. The only copy of

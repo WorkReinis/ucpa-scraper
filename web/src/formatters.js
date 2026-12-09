@@ -3,6 +3,12 @@ const MONTH_NAMES = {
   "07": "Jul", "08": "Aug", "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dec",
 };
 
+// Duration band id -> label: "5-6" -> "5–6 days", "17-" -> "17+ days".
+export function durationLabel(band) {
+  const [min, max] = String(band).split("-");
+  return max ? `${min}–${max} days` : `${min}+ days`;
+}
+
 export function monthLabel(ym) {
   const [y, m] = ym.split("-");
   return `${MONTH_NAMES[m] ?? m} ${y}`;

@@ -1,4 +1,4 @@
-import { monthLabel } from "../formatters";
+import { durationLabel, monthLabel } from "../formatters";
 
 // One row per active filter value, each removable on its own, plus a
 // "Clear all". Reads the same `filters` object FilterPanel edits and calls
@@ -6,6 +6,7 @@ import { monthLabel } from "../formatters";
 // view onto that state, not a second source of truth.
 const LIST_GROUPS = [
   { key: "month", group: "Month", label: monthLabel },
+  { key: "duration", group: "Duration", label: durationLabel },
   { key: "resort", group: "Resort" },
   { key: "activity", group: "Activity" },
   { key: "tier", group: "Level" },
