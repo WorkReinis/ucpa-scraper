@@ -265,11 +265,11 @@ export function getChangelogData(db, { limitDays = 7, section } = {}) {
 
 export function getFiltersData(db, { flightsConfigured = false, section } = {}) {
   const scope = sectionScope(section);
-  const notHiddenProduct = scope.product;
+  const inSection = scope.product;
   const resortsByRawRegion = new Map();
   for (const r of db.prepare(
     `SELECT DISTINCT resort, region FROM v_product_current
-     WHERE resort IS NOT NULL AND ${notHiddenProduct} ORDER BY resort`
+     WHERE resort IS NOT NULL AND ${inSection} ORDER BY resort`
   ).all(...scope.params)) {
     if (!resortsByRawRegion.has(r.region)) resortsByRawRegion.set(r.region, []);
     resortsByRawRegion.get(r.region).push(r.resort);
@@ -282,7 +282,7 @@ export function getFiltersData(db, { flightsConfigured = false, section } = {}) 
   const distinct = (col) =>
     db.prepare(
       `SELECT DISTINCT ${col} v FROM v_product_current
-       WHERE ${col} IS NOT NULL AND ${notHiddenProduct} ORDER BY ${col}`
+       WHERE ${col} IS NOT NULL AND ${inSection} ORDER BY ${col}`
     ).all(...scope.params).map((r) => r.v);
   const facetRows = db.prepare(
     `SELECT resort, activity, level, instruction_type, age_min, age_max

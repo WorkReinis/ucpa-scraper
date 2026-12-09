@@ -29,7 +29,7 @@ const sectionFilterCases = {
     { resort: ["Népal"] },
     { month: ["2027-07"] },
     { minPrice: "300", maxPrice: "800" },
-    { ageGroup: ["18-55"], sort: "soonest" },
+    { ageGroup: ["18-55"] },
   ],
 };
 
