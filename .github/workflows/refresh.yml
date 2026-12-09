@@ -175,14 +175,21 @@ jobs:
 
       - uses: actions/configure-pages@v6
         if: env.OPERATION != 'dry-run'
+      # Name the Pages artifact per attempt. Artifacts from earlier attempts
+      # stay attached to the run, so with the default "github-pages" name a
+      # re-run uploads a second one and deploy-pages fails with "Multiple
+      # artifacts named github-pages" (refresh run 48334486038, 2026-12-09).
       - uses: actions/upload-pages-artifact@v5
         if: env.OPERATION != 'dry-run'
         with:
           path: web/dist
+          name: github-pages-${{ github.run_attempt }}
       - name: Deploy
         id: deployment
         if: env.OPERATION != 'dry-run'
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
       # !cancelled() lets these run after a failed site build/deploy; the
       # database_ready check keeps them from running after a failed scrape.
@@ -283,7 +290,7 @@ jobs:
           fi
           echo "- Flight step: ${{ steps.flights.outputs.status || steps.flights.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           if test "${{ steps.database_ready.outcome }}" = "success" && test "${{ steps.deployment.outcome }}" != "success"; then
-            echo "- Site deploy: ${{ steps.deployment.outcome || 'not run' }} -- the database was still backed up and published; run **Deploy GitHub Pages** to update the site. Don't re-run this refresh: a re-run trips over this attempt's github-pages artifact." >> "$GITHUB_STEP_SUMMARY"
+            echo "- Site deploy: ${{ steps.deployment.outcome || 'not run' }} -- the database was still backed up and published; run **Deploy GitHub Pages** (or re-run this job) to update the site." >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=Site not deployed::The database passed and was published to the data branch, but the site deploy did not succeed. Run the Deploy GitHub Pages workflow to update the site."
           fi
           if test -n "${{ steps.deployment.outputs.page_url }}"; then echo "- Site: ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"; fi
