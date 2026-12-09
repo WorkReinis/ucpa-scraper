@@ -57,6 +57,39 @@ cap was invisible. Adding `sejour-ski-alpin` (128 products) made the scraper
 silently store 9 of them. The catalogue went from 49 products / 10 resorts to
 313 / 16 once pagination was followed.
 
+## Hiking and trekking
+
+Besides the six winter listings, the scraper reads UCPA's hiking listing,
+`/activites/sejour-trek-randonnee-pedestre`, all year: weekends through
+three-week treks, in France and abroad (about 270 adult products). Three
+things differ from the ski sources:
+
+- **Scoped by main activity.** UCPA's `activity_label` filter also matches
+  any trip that merely includes a hike (diving in Martinique, surf in
+  Morocco) -- about 40% of what that listing returns. The source is declared
+  as `{ url, mainActivities: ["Trek-Randonnée pédestre"] }` in
+  `src/scrape.mjs`; anything else is counted as out of scope, like family
+  stays, never as a parse failure.
+- **Locations go beyond the Alps.** French treks resolve to a region from
+  the destination's prefix ("Massif Central - Les Monts du Cantal") or from
+  `BARE_DESTINATION_REGIONS` ("Vercors" -> Northern Alps); trips abroad use
+  UCPA's continent grouping as the region ("Asie") and the country or
+  itinerary as the destination ("Népal"). Lists live in
+  `src/categories.mjs`; an unmapped bare French destination is quarantined,
+  not guessed.
+- **No flight searches.** Hiking runs on irregular dates all year, so its
+  weeks are kept out of the flight planner and the strict coverage gate
+  (`FLIGHTLESS_ACTIVITIES` in `src/activities.mjs`) -- the 225/month
+  SerpApi quota stays on the ski weeks. Trips abroad are sold either
+  land-only or with a flight from Paris; as everywhere else here, the
+  stored per-date price is the land-only ("hors transport") one.
+
+Trips abroad also exposed a product-code bug: URLs like
+`/sejour/nepal/paaktmm44-...` used to be read as code `nepal`, merging
+eleven Nepal treks into one product. `src/listing.mjs` now recognises a
+destination slug in front of the code. The only existing product whose code
+changed is the adaptive-ski package at Serre Chevalier (`grand` -> `47216`).
+
 ## Quickstart
 
 ```bash
@@ -311,10 +344,10 @@ matches on title too.
 
 ## Manners
 
-Rate limited to 1 req/1.5s. A full run is ~3 listing requests plus 2 requests
-per product (page + reserve-state JSON) — around 50 requests for the current
-~22-product snowboard/splitboard catalogue, spread over roughly a minute.
-That's still less traffic than one person browsing product-by-product. Keep
+Rate limited to 1 req/1.5s. A full run is ~150 listing API requests plus 2
+requests per product (page + booking JSON) -- around 1,350 requests for the
+current ~600-product ski + hiking catalogue, spread over about half an hour.
+Slow and sequential by design. Keep
 it there: don't parallelise, don't poll more than daily, don't redistribute
 the data. This is personal price monitoring of public pages, but UCPA's CGI
 are the CGI — worth a skim if you ever plan to make it public.

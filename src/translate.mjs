@@ -25,6 +25,7 @@ const CATEGORICAL_RULES = [
   ["Ski alpin", "Alpine ski"],
   ["Raquettes", "Snowshoeing"],
   ["Handiski (dual/tandem)", "Adaptive ski (dual/tandem)"],
+  ["Trek-Randonnée pédestre", "Hiking & trekking"],
 
   // Order matters: each rule runs against what earlier rules left behind, so
   // the longer label has to be listed before the prefix it contains.
@@ -35,6 +36,9 @@ const CATEGORICAL_RULES = [
   ["Débutant", "Beginner"],
   ["Découverte", "Discovery"],
   ["Niveau technique", "Skill level"],
+  ["Randonnée - ", "Hiking - "],
+  ["Alpinisme - ", "Mountaineering - "],
+  ["Assure bien", "Confident"],
   ["Déjà fait", "Previously attended"],
   ["Confirmé", "Proficient"],
   ["Maîtrise", "Mastery"],
@@ -43,6 +47,7 @@ const CATEGORICAL_RULES = [
   ["Niveau 2", "Level 2"],
   ["Niveau 3", "Level 3"],
   ["Niveau 4", "Level 4"],
+  ["Niveau 5", "Level 5"],
 
   // UCPA transport pickup cities (src/weeks.mjs) -- almost all spelled the
   // same in French and English (Paris, Lyon, Nantes...); Brussels is the one
@@ -53,6 +58,26 @@ const CATEGORICAL_RULES = [
   ["Alpes du Sud", "Southern Alps"],
   ["Pyrénées", "Pyrenees"],
   ["Vallée du Mont Blanc", "Mont Blanc Valley"],
+  ["Provence - Côte d'Azur", "Provence & Riviera"],
+  ["Occitanie - Méditerranée", "Occitanie Mediterranean"],
+  ["Paris - Ile de France", "Paris region"],
+  ["Bretagne", "Brittany"],
+  ["Corse", "Corsica"],
+  ["Normandie", "Normandy"],
+  ["Pays Basque", "Basque Country"],
+  ["Alsace - Vosges", "Alsace & Vosges"],
+  // Continents for trips abroad, longest first (each contains a shorter one).
+  ["Afrique du Nord et Moyen Orient", "North Africa & Middle East"],
+  ["Afrique du Nord", "North Africa"],
+  ["Afrique du Sud", "South Africa"],
+  ["Afrique", "Africa"],
+  ["Amérique du Nord", "North America"],
+  ["Amérique latine", "Latin America"],
+  ["Asie", "Asia"],
+  ["Europe centrale", "Central Europe"],
+  ["Europe du Nord", "Northern Europe"],
+  ["Europe du Sud", "Southern Europe"],
+  ["Les Iles", "Islands"],
 ];
 
 // Free-text prose: includes/excludes/options, accommodation, instruction

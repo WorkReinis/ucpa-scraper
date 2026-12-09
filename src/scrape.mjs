@@ -40,6 +40,12 @@ import { writeDiagnostic } from "./diagnostics.mjs";
 // These are still the human-facing listing URLs, but nothing fetches the HTML
 // any more: src/listing.mjs turns each one into the {duration, activity_label}
 // filter behind the page's own product API, and follows it to the last page.
+//
+// A source can also be { url, mainActivities }: only products whose *main*
+// activity is listed are kept. Hiking needs this -- its listing has no
+// duration segment (weekends through three-week treks abroad), and UCPA's
+// activity_label filter also matches any trip with a hike in it (diving in
+// Martinique, surf in Morocco), about 40% of what it returns.
 const SOURCES = [
   "https://www.ucpa.com/activites/semaine/sejour-snowboard",
   "https://www.ucpa.com/activites/semaine/sejour-snowboard-hors-piste",
@@ -47,7 +53,11 @@ const SOURCES = [
   "https://www.ucpa.com/activites/semaine/sejour-ski-alpin",
   "https://www.ucpa.com/activites/semaine/sejour-ski-hors-piste",
   "https://www.ucpa.com/activites/semaine/sejour-ski-de-randonnee",
-];
+  {
+    url: "https://www.ucpa.com/activites/sejour-trek-randonnee-pedestre",
+    mainActivities: ["Trek-Randonnée pédestre"],
+  },
+].map((source) => (typeof source === "string" ? { url: source } : source));
 
 // Between per-product page fetches. The listing itself paginates over JSON in
 // src/listing.mjs and throttles itself more lightly.
@@ -103,10 +113,10 @@ export async function warmImageVariants(imageUrls) {
 
 /** Every product for one listing source, straight off UCPA's product API.
  *  See src/listing.mjs for why the listing HTML is no longer read here. */
-async function crawl(base, previousProduct) {
-  const result = await fetchActivityProducts(base, { ua: UA, previousProduct });
+async function crawl({ url: base, mainActivities }, previousProduct) {
+  const result = await fetchActivityProducts(base, { ua: UA, previousProduct, mainActivities });
   const skipped = result.excluded.length > 0
-    ? `, ${result.excluded.length} non-adult skipped`
+    ? `, ${result.excluded.length} out of scope skipped`
     : "";
   console.log(`  ${result.rows.length} products (source reports ${result.candidateCount}${skipped})`);
 
@@ -155,10 +165,11 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
   const previousProduct = _db.prepare(
     "SELECT resort, region FROM product WHERE code = ?"
   );
-  for (const src of SOURCES) {
+  for (const source of SOURCES) {
+    const src = source.url;
     console.log(`\n${src}`);
     try {
-      const result = await crawl(src, (code) => previousProduct.get(code));
+      const result = await crawl(source, (code) => previousProduct.get(code));
       const snapshot = {
         source: src,
         count: result.rows.length,
@@ -288,7 +299,7 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
   let runId;
   _db.exec("BEGIN");
   try {
-    runId = startRun(_db, SOURCES.join(" | "));
+    runId = startRun(_db, SOURCES.map((source) => source.url).join(" | "));
     for (const r of rows) upsert(_db, runId, r);
     const weeksCheckedAt = new Date().toISOString();
     for (const code of weeksChecked) markWeeksChecked(_db, code, weeksCheckedAt);

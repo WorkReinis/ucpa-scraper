@@ -20,7 +20,41 @@ import { LEVEL_TIERS } from "./levels.mjs";
 // Mirrors translate.mjs's region rules (CATEGORICAL_RULES) -- kept as its own
 // list rather than imported, since translate.mjs is a substitution table with
 // no notion of "known" vs "unknown" values.
-export const KNOWN_REGIONS = ["Alpes du Nord", "Alpes du Sud", "Pyrénées", "Vallée du Mont Blanc"];
+//
+// French regions as UCPA prefixes them onto a destination ("Massif Central -
+// Les Monts du Cantal"). The first four are the ski regions; the rest arrived
+// with hiking, whose catalogue reaches well beyond the Alps and Pyrenees.
+export const FRENCH_REGIONS = [
+  "Alpes du Nord", "Alpes du Sud", "Pyrénées", "Vallée du Mont Blanc",
+  "Provence - Côte d'Azur", "Massif Central", "Occitanie - Méditerranée",
+  "Paris - Ile de France", "Bretagne", "Corse", "Normandie", "Pays Basque",
+  "Alsace - Vosges",
+];
+
+// Trips abroad carry UCPA's own continent-level grouping in
+// geographical_landscape ("Asie", "Europe du Sud") -- a closed list, read
+// off the catalogue's geo_landscape facet. That is the region; the country
+// or itinerary ("Népal", "Maroc - Itinérances") is the destination.
+export const ABROAD_REGIONS = [
+  "Afrique", "Afrique du Nord", "Afrique du Nord et Moyen Orient", "Amérique du Nord",
+  "Amérique latine", "Asie", "Europe centrale", "Europe du Nord", "Europe du Sud", "Les Iles",
+];
+
+export const KNOWN_REGIONS = [...FRENCH_REGIONS, ...ABROAD_REGIONS];
+
+// French destinations UCPA lists bare, with no region prefix ("Vercors",
+// "Queyras"). Each is a massif or area inside one of FRENCH_REGIONS. A bare
+// destination missing from here keeps region null, so it is quarantined (or
+// repaired from history) rather than silently stored under "France".
+export const BARE_DESTINATION_REGIONS = {
+  Vercors: "Alpes du Nord",
+  "Isère": "Alpes du Nord",
+  Queyras: "Alpes du Sud",
+  Mercantour: "Alpes du Sud",
+  Larzac: "Occitanie - Méditerranée",
+  "Provence-Alpes-Côte d'Azur": "Provence - Côte d'Azur",
+  Vosges: "Alsace - Vosges",
+};
 
 const KNOWN = {
   activity: new Set([...ACTIVITIES, "Ski ou snowboard"]), // retagged dual-discipline packages, see parse.mjs

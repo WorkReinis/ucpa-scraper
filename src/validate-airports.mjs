@@ -10,6 +10,7 @@ import {
 } from "./airports.mjs";
 import { ARRIVAL_MODES, FLIGHT_MONTHS_AHEAD } from "./flights.mjs";
 import { MAX_FLIGHT_STOPS } from "./flight-config.mjs";
+import { flightEligibleSql } from "./activities.mjs";
 
 function addDays(iso, days) {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -29,6 +30,7 @@ export function flightCoverageReport(db, { originGroupIds } = {}) {
     `SELECT DISTINCT w.start_date, w.end_date, p.resort, p.region
      FROM v_week_current w JOIN product p ON p.code = w.code
      WHERE w.seats_left > 0 AND w.end_date IS NOT NULL
+       AND ${flightEligibleSql("p")}
        AND w.start_date > date('now') AND w.start_date <= date('now', ?)`
   ).all(`+${FLIGHT_MONTHS_AHEAD} months`);
   const expected = new Map();
@@ -150,7 +152,16 @@ export function validateAirportPairings(db) {
       }
     }
   }
-  const resortRegions = resorts.map((resort) => ({ resort, region: regionByResort.get(resort) }));
+  // Hiking-only destinations (src/activities.mjs FLIGHTLESS_ACTIVITIES) are
+  // never quoted, so an abroad trek having "no gateway" is by design, not a
+  // gap worth a warning per country.
+  const quotedResorts = new Set(
+    db.prepare(`SELECT DISTINCT resort FROM product p WHERE resort IS NOT NULL AND ${flightEligibleSql("p")}`)
+      .all().map((row) => row.resort)
+  );
+  const resortRegions = resorts
+    .filter((resort) => quotedResorts.has(resort))
+    .map((resort) => ({ resort, region: regionByResort.get(resort) }));
   const resortAssignments = validateResortAirportAssignments(resortRegions, pairedQuotes);
   issues.push(...resortAssignments.issues);
   warnings.push(...resortAssignments.warnings);

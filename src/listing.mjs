@@ -21,7 +21,7 @@
 // page by hand.
 
 import { productIssues, wholePrice } from "./validation.mjs";
-import { KNOWN_REGIONS } from "./categories.mjs";
+import { BARE_DESTINATION_REGIONS, FRENCH_REGIONS, KNOWN_REGIONS } from "./categories.mjs";
 import { productCodeFromUrl } from "./parse.mjs";
 
 const API_BASE = "https://www.ucpa.com/api/products";
@@ -45,38 +45,80 @@ export const LISTING_PAGE_SIZE = 9;
 // UI, so nothing downstream has to know they exist.
 export const MIN_ADULT_AGE = 18;
 
-/** True for the family stays described above -- out of scope, not malformed. */
-export function isOutOfScope(row) {
-  return row.age_min != null && row.age_min < MIN_ADULT_AGE;
+/** True for the family stays described above -- out of scope, not malformed.
+ *  With `mainActivities`, also true for a product whose main activity is not
+ *  one of them: UCPA's activity_label filter matches secondary activities
+ *  too, so the hiking listing also returns diving, surf and yoga trips that
+ *  merely include a hike. */
+export function isOutOfScope(row, { mainActivities } = {}) {
+  if (row.age_min != null && row.age_min < MIN_ADULT_AGE) return true;
+  return Boolean(mainActivities) && !mainActivities.includes(row.activity);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** "https://www.ucpa.com/activites/semaine/sejour-ski-alpin"
- *   -> { duration: "semaine", activity: "ski-alpin" } */
+ *   -> { duration: "semaine", activity: "ski-alpin" }
+ *  "https://www.ucpa.com/activites/sejour-trek-randonnee-pedestre"
+ *   -> { duration: null, activity: "trek-randonnee-pedestre" } (every length,
+ *      from a weekend to a three-week trek) */
 export function activityFilterFromUrl(sourceUrl) {
   const parts = new URL(sourceUrl).pathname.split("/").filter(Boolean);
-  const duration = parts[1];
-  const activity = (parts[2] ?? "").replace(/^sejour-/, "");
-  if (!duration || !activity) {
+  if (parts[0] !== "activites" || parts.length < 2 || parts.length > 3) {
+    throw new Error(`cannot derive a listing filter from ${sourceUrl}`);
+  }
+  const duration = parts.length === 3 ? parts[1] : null;
+  const activity = (parts.at(-1) ?? "").replace(/^sejour-/, "");
+  if (!activity) {
     throw new Error(`cannot derive a listing filter from ${sourceUrl}`);
   }
   return { duration, activity };
 }
 
 export function listingApiUrl({ duration, activity, start = 0 }) {
-  const filters = JSON.stringify({
+  const filters = {
     context: CONTEXT,
-    duration: [duration],
+    ...(duration ? { duration: [duration] } : {}),
     activity_label: [activity],
-  });
-  return `${API_BASE}?filters=${encodeURIComponent(filters)}&start=${start}&workspace=${WORKSPACE}`;
+  };
+  return `${API_BASE}?filters=${encodeURIComponent(JSON.stringify(filters))}&start=${start}&workspace=${WORKSPACE}`;
 }
 
 // Product URLs come in several shapes (/sejour/{code}-{slug},
 // /sejour/{code}/{slug}, /sejour/{resort}/{code}-{slug}, slugs containing
-// "/"); see productCodeFromUrl in src/parse.mjs.
+// "/"); see productCodeFromUrl in src/parse.mjs. Trips abroad use the
+// resort-folder shape with a country (/sejour/nepal/paaktmm44-...), and
+// UCPA's CMS publishes some pages with a literal "null" for the code --
+// both handled there (no digit, so never taken as the code).
 const productCode = productCodeFromUrl;
+
+/** "Massif Central  - Les Monts du Cantal" -> { region, resort } using the
+ *  known French region prefixes; landscape is the API's
+ *  geographical_landscape. See the shapes listed in parseApiItem(). */
+function locate(destination, landscape) {
+  const inFrance = !landscape || landscape === "France";
+  let region = inFrance ? null : landscape;
+  let resort = destination;
+
+  if (destination.startsWith("France - ")) {
+    resort = destination.slice("France - ".length);
+  } else if (inFrance) {
+    // Longest first: "Alpes du Nord" must not shadow a longer region name.
+    const prefix = [...FRENCH_REGIONS]
+      .sort((a, b) => b.length - a.length)
+      .find((r) => destination.startsWith(`${r} - `));
+    if (prefix) {
+      region = prefix;
+      resort = destination.slice(prefix.length + 3);
+    } else if (FRENCH_REGIONS.includes(destination)) {
+      // An itinerant trek across a whole region ("Pyrénées", "Bretagne").
+      region = destination;
+    } else if (Object.hasOwn(BARE_DESTINATION_REGIONS, destination)) {
+      region = BARE_DESTINATION_REGIONS[destination];
+    }
+  }
+  return { region, resort: resort.trim() || null, inFrance };
+}
 
 /** One /api/products item -> the same row shape parseCard() produces, so
  *  db.upsert() and validation.productIssues() are unchanged by this path. */
@@ -84,27 +126,22 @@ export function parseApiItem(item) {
   const code = productCode(item?.url ?? "");
   if (!code) return null;
 
-  // Two shapes seen from the API:
+  // Shapes seen from the API:
   //   old: destination "France - Val d'Isère", region in geographical_landscape
   //   new (since 2026-11-12): destination "Alpes du Nord - Val d'Isère" with
   //        the region as a prefix, and geographical_landscape reduced to the
   //        country ("France"), which is not a region.
-  // A bare destination ("Queyras") carries neither prefix. Only a known
-  // prefix is stripped: resort names carry their own spaced hyphens
-  // ("Argentière - Vallée du Mont Blanc"), so splitting on " - " would
-  // truncate them.
-  const destination = (item.center_or_destination_name ?? "").trim();
+  //   bare French destination ("Queyras", "Vercors", "Pyrénées"): the region
+  //        comes from BARE_DESTINATION_REGIONS, or is the destination itself.
+  //   abroad: geographical_landscape is UCPA's continent grouping ("Asie"),
+  //        destination the country or itinerary ("Népal").
+  // Only a known prefix is stripped: resort names carry their own spaced
+  // hyphens ("Argentière - Vallée du Mont Blanc"), so splitting on " - "
+  // would truncate them. Runs of whitespace are collapsed first -- UCPA
+  // serves "Massif Central  - Prades" with two spaces.
+  const destination = (item.center_or_destination_name ?? "").replace(/\s+/g, " ").trim();
   const landscape = (item.geographical_landscape ?? "").trim();
-  let resort = destination;
-  let region = landscape && landscape !== "France" ? landscape : null;
-  const prefixed = destination.match(/^(.+?)\s+-\s+(.+)$/);
-  if (prefixed && prefixed[1] === "France") {
-    resort = prefixed[2];
-  } else if (prefixed && KNOWN_REGIONS.includes(prefixed[1])) {
-    region = prefixed[1];
-    resort = prefixed[2];
-  }
-  resort = resort.trim() || null;
+  const { region, resort, inFrance } = locate(destination, landscape);
 
   const title = (item.product_name ?? "").trim();
   // Same retag parseCard() applies: UCPA's breadcrumb calls the dual-discipline
@@ -122,7 +159,7 @@ export function parseApiItem(item) {
     age_min: item.product_age_min ?? null,
     age_max: item.product_age_max ?? null,
     location: destination || null,
-    country: "France",
+    country: inFrance ? "France" : null,
     resort,
     region,
     activity,
@@ -178,7 +215,7 @@ export function repairRegionFromHistory(row, previous) {
  * to "walk until exhausted" rather than to a silent truncation.
  */
 export async function fetchActivityProducts(sourceUrl, {
-  ua, fetchImpl = fetch, delayMs = 400, maxPages = 80, previousProduct,
+  ua, fetchImpl = fetch, delayMs = 400, maxPages = 200, previousProduct, mainActivities,
 } = {}) {
   const { duration, activity } = activityFilterFromUrl(sourceUrl);
   const rows = [];
@@ -209,9 +246,12 @@ export async function fetchActivityProducts(sourceUrl, {
       if (row && seen.has(row.code)) continue;
       // Deliberately excluded, so it must not land in `invalid` -- that feeds
       // sourceIssues(), which treats any unparseable card as a source failure.
-      if (row && isOutOfScope(row)) {
-        seen.add(row.code);
-        excluded.push(row);
+      // Judged on the raw item when the row can't be built: a kids' camp
+      // published without a code is out of scope, not a parsing failure.
+      const scope = row ?? { age_min: item?.product_age_min ?? null, activity: item?.activity_name ?? null };
+      if (isOutOfScope(scope, { mainActivities })) {
+        if (row) seen.add(row.code);
+        excluded.push(row ?? { url: item?.url ?? null, ...scope });
         continue;
       }
       if (row && previousProduct) {
@@ -219,7 +259,7 @@ export async function fetchActivityProducts(sourceUrl, {
         row = resolution.row;
         if (resolution.repair) repairs.push(resolution.repair);
       }
-      const issues = row ? productIssues(row) : ["API item carried no /sejour/ URL"];
+      const issues = row ? productIssues(row) : ["no product code in the item URL"];
       if (issues.length === 0) {
         seen.add(row.code);
         rows.push(row);

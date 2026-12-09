@@ -22,6 +22,7 @@ const GROUPS = {
   Snowboard: ["Snowboard", "Ski ou snowboard"],
   Splitboard: ["Splitboard"],
   "Off-piste snowboard": ["Snowboard hors-piste"],
+  "Hiking & trekking": ["Trek-Randonnée pédestre"],
 };
 
 // Sidelines, not disciplines anyone is planning a week around: adaptive ski,
@@ -42,6 +43,21 @@ export const HIDDEN_ACTIVITIES = [
   "Raquettes",
   "Splitboard",
 ];
+
+// Activities never sent to the flight search. Flights exist to price getting
+// to a ski week: SerpApi allows 225 searches a month, and a full winter is
+// already ~70 of them. Hiking runs all year on irregular dates (2 to 21
+// days, any weekday), so letting its weeks into the planner would multiply
+// the date pairs to search and burn the quota on routes nobody asked for --
+// and half of it is abroad, where there's no gateway anyway. Its weeks still
+// display a quote when one already exists for the same region and dates.
+export const FLIGHTLESS_ACTIVITIES = ["Trek-Randonnée pédestre"];
+
+/** SQL predicate on a product alias: true when its weeks may be flight-quoted. */
+export function flightEligibleSql(productAlias) {
+  const list = FLIGHTLESS_ACTIVITIES.map((a) => `'${a.replaceAll("'", "''")}'`).join(", ");
+  return `COALESCE(${productAlias}.activity, '') NOT IN (${list})`;
+}
 
 const DISPLAY_ORDER = Object.keys(GROUPS);
 function rank(name) {
