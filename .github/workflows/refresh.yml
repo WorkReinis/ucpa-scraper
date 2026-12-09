@@ -153,6 +153,19 @@ jobs:
           npm test
           npm run lint --prefix web
 
+      # Every gate on the database itself has passed by here: the strict
+      # scrape, the static export/verify and (on flight runs) the coverage
+      # check, plus the test suite. Checkpoint, backup and data publish below
+      # key off this step instead of the Pages deploy, so a failed site build
+      # or a GitHub-side deploy error no longer throws away a good scrape (as
+      # happened to refresh run 48334486038 on 2026-12-09). Steps without a
+      # status function carry an implicit success(), so this one only runs
+      # if every step above it succeeded.
+      - name: Mark database ready to publish
+        id: database_ready
+        if: env.OPERATION != 'dry-run'
+        run: echo "Database passed every check; it will be backed up and published even if the site deploy fails."
+
       - name: Build hosted app
         if: env.OPERATION != 'dry-run'
         run: npm run build --prefix web
@@ -171,12 +184,16 @@ jobs:
         if: env.OPERATION != 'dry-run'
         uses: actions/deploy-pages@v5
 
+      # !cancelled() lets these run after a failed site build/deploy; the
+      # database_ready check keeps them from running after a failed scrape.
       - name: Checkpoint successful database
-        if: env.OPERATION != 'dry-run' && steps.deployment.outcome == 'success'
+        id: checkpoint
+        if: ${{ !cancelled() && env.OPERATION != 'dry-run' && steps.database_ready.outcome == 'success' }}
         run: node src/checkpoint-db.mjs ucpa.db
 
       - name: Back up successful database
-        if: env.OPERATION != 'dry-run' && steps.deployment.outcome == 'success'
+        id: backup
+        if: ${{ !cancelled() && env.OPERATION != 'dry-run' && steps.checkpoint.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: ucpa-db-${{ github.run_id }}
@@ -199,7 +216,7 @@ jobs:
           include-hidden-files: true
 
       - name: Publish rolling data branch
-        if: env.OPERATION != 'dry-run' && steps.deployment.outcome == 'success'
+        if: ${{ !cancelled() && env.OPERATION != 'dry-run' && steps.backup.outcome == 'success' }}
         shell: bash
         run: |
           # Commit this run's ucpa.db on top of DATA_BASE_SHA -- the data
@@ -214,10 +231,11 @@ jobs:
           # looking like a fast-forward. Real commits accumulate on data, so
           # a bad publish is a `git revert` away from being undone.
           #
-          # When rejected: the site from this run is already deployed and the
-          # database was saved as the ucpa-db-<run id> artifact (both steps
-          # run before this one). Reconcile by hand per CLAUDE.md, or simply
-          # rerun the workflow so it restores from the new data tip.
+          # When rejected: the database was saved as the ucpa-db-<run id>
+          # artifact (that step runs before this one), and the site from this
+          # run was deployed unless the deploy itself failed. Reconcile by
+          # hand per CLAUDE.md, or start a new refresh so it restores from
+          # the new data tip.
           if test -z "${DATA_BASE_SHA:-}"; then
             echo "::error title=Data publish skipped::DATA_BASE_SHA was not recorded by the restore step; refusing to guess a base commit."
             exit 1
@@ -264,4 +282,8 @@ jobs:
             jq -r '"- Current flight coverage: \(.current)/\(.expected) cells (\(.priced) priced, \(.searchedUnpriced) no viable result, \(.missing) missing)\n- Flight quality flags: \(.invalidDateCells) invalid-date, \(.excessiveStopCells) excessive-stop, \(.sparseCandidateCells) sparse-candidate cells"' .flight-coverage.json >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "- Flight step: ${{ steps.flights.outputs.status || steps.flights.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          if test "${{ steps.database_ready.outcome }}" = "success" && test "${{ steps.deployment.outcome }}" != "success"; then
+            echo "- Site deploy: ${{ steps.deployment.outcome || 'not run' }} -- the database was still backed up and published; run **Deploy GitHub Pages** to update the site. Don't re-run this refresh: a re-run trips over this attempt's github-pages artifact." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Site not deployed::The database passed and was published to the data branch, but the site deploy did not succeed. Run the Deploy GitHub Pages workflow to update the site."
+          fi
           if test -n "${{ steps.deployment.outputs.page_url }}"; then echo "- Site: ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"; fi
