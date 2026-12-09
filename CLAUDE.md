@@ -25,14 +25,15 @@ top of *that* commit and pushes normally (**no `--force`**). If anything was
 pushed to `data` while the job ran, the remote tip is no longer an ancestor
 of the publish commit, so the push is rejected as non-fast-forward and the
 step fails with a `Data branch not published` error (the job goes red; the
-`ucpa-db-<run id>` artifact backup has already run). Checkpoint, backup and publish key off the "Mark database ready to
-publish" step (strict scrape, static export/verify, flight coverage and
+`ucpa-db-<run id>` artifact backup has already run). Checkpoint, backup
+and publish key off the "Mark database ready to publish" step (strict scrape, static export/verify, flight coverage and
 tests all passed), **not** off the Pages deploy: a failed site build or a
 GitHub-side deploy error still publishes a good database, and the job
-summary says to run **Deploy GitHub Pages** afterwards. Don't re-run a
-refresh whose deploy failed: the re-run finds the first attempt's
-`github-pages` artifact as well and its deploy fails with "Multiple
-artifacts named github-pages".
+summary says to run **Deploy GitHub Pages** afterwards. Both workflows name
+the Pages artifact `github-pages-<run attempt>`, so re-running a job whose
+deploy failed works too (with the default `github-pages` name, a re-run
+found the earlier attempt's artifact as well and failed with "Multiple
+artifacts named github-pages").
 `data` carries real commits `git revert` can undo.
 `scripts/init-data-branch.ps1` (the one-time bootstrap, and the tool
 actually implicated in the incident) refuses outright if `data` already

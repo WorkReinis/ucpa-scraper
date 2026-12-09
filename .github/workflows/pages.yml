@@ -62,12 +62,20 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
 
       - uses: actions/configure-pages@v6
+      # Name the Pages artifact per attempt. Artifacts from earlier attempts
+      # stay attached to the run, so with the default "github-pages" name a
+      # re-run uploads a second one and deploy-pages fails with "Multiple
+      # artifacts named github-pages" (seen on refresh.yml,
+      # run 48334486038, 2026-12-09).
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist
+          name: github-pages-${{ github.run_attempt }}
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
       - name: Job summary
         shell: bash
