@@ -33,6 +33,16 @@ const sectionFilterCases = {
     { duration: ["5-6", "17-"] },
     { duration: ["7-8"], month: ["2027-07"] },
   ],
+  cycling: [
+    { activity: ["Road cycling"] },
+    { activity: ["Mountain biking", "Downhill & enduro"] },
+    { tier: ["Expert"] },
+    { resort: ["Grand Serre Chevalier"] },
+    { month: ["2027-07"] },
+    { minPrice: "500", maxPrice: "700" },
+    { duration: ["2-4", "5-6"] },
+    { activity: ["Mountain biking"], tier: ["Intermediate"], duration: ["7-8"] },
+  ],
 };
 
 for (const id of Object.keys(SECTIONS)) {

@@ -80,7 +80,7 @@ function barcodeCode(d) {
   return `${resort} · ${day}${MONTHS[Number(month) - 1]?.toUpperCase() || ""}${year.slice(-2)}`;
 }
 
-// showFlights=false (the hiking page) drops the Google Flights link even when a
+// showFlights=false (hiking, cycling) drops the Google Flights link even when a
 // same-date ski quote happens to join onto a trek; tripWording swaps the
 // week-and-coaching vocabulary of ski packages for trip wording.
 export default function TicketWeekListing({

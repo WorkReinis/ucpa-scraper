@@ -284,3 +284,68 @@ export async function fetchActivityProducts(sourceUrl, {
     repairs,
   };
 }
+
+/**
+ * One configured source -> its products. A source normally reads one UCPA
+ * listing; with `alsoUrls` it reads several and is judged as one.
+ *
+ * Cycling needs this. UCPA spreads bikes over six activity labels
+ * (mountain biking, downhill, enduro, e-MTB, road, touring), and some hold
+ * only a handful of adult trips -- touring has two. Each source is held to
+ * the 15% drop check in sourceIssues() and fails the strict refresh if it
+ * returns nothing, so as separate sources one sold-out touring trip would
+ * reject the whole night's scrape. Merged, they are one ~70-product source.
+ *
+ * Products listed under several labels are kept once (first listing wins).
+ * candidateCount is summed, so it counts such a product per listing; it only
+ * sizes the unparseable tolerance, where that slack is harmless.
+ */
+export async function fetchSourceProducts(source, options = {}) {
+  const urls = [source.url, ...(source.alsoUrls ?? [])];
+  const merged = { rows: [], candidateCount: 0, invalid: [], excluded: [], repairs: [] };
+  const codes = new Set();
+  const invalidUrls = new Set();
+  for (const url of urls) {
+    const result = await fetchActivityProducts(url, { ...options, mainActivities: source.mainActivities });
+    merged.candidateCount += result.candidateCount;
+    for (const row of result.rows) {
+      if (codes.has(row.code)) continue;
+      codes.add(row.code);
+      merged.rows.push(row);
+    }
+    for (const item of result.invalid) {
+      if (item.url != null && invalidUrls.has(item.url)) continue;
+      invalidUrls.add(item.url);
+      merged.invalid.push(item);
+    }
+    merged.excluded.push(...result.excluded);
+    merged.repairs.push(...result.repairs);
+  }
+  return { ...merged, unparseableCount: merged.invalid.length };
+}
+
+/**
+ * Add one source's rows to the run's catalogue (a Map keyed on code).
+ *
+ * The same product reached through several listings arrives with the same
+ * URL and simply replaces itself. Two *different* pages claiming one code is
+ * UCPA's mistake: the Dévoluy hike is published at /sejour/46018-... although
+ * its own package code is 46017, and 46018 is a Mont Ventoux bike trip. Last
+ * write used to win, so whichever source ran later silently took the code,
+ * and the other product's weeks and history would merge with it. Now the
+ * code stays with the product that held it first in this run (sources run in
+ * a fixed order, so that is stable from night to night) and the other is
+ * returned as `clashes`, for the run's warnings, until UCPA fixes the page.
+ */
+export function collectRows(collected, rows) {
+  const clashes = [];
+  for (const row of rows) {
+    const earlier = collected.get(row.code);
+    if (earlier && earlier.url !== row.url) {
+      clashes.push({ code: row.code, kept: earlier.url, skipped: row.url });
+      continue;
+    }
+    collected.set(row.code, row);
+  }
+  return clashes;
+}

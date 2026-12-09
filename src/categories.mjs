@@ -22,13 +22,17 @@ import { LEVEL_TIERS } from "./levels.mjs";
 // no notion of "known" vs "unknown" values.
 //
 // French regions as UCPA prefixes them onto a destination ("Massif Central -
-// Les Monts du Cantal"). The first four are the ski regions; the rest arrived
-// with hiking, whose catalogue reaches well beyond the Alps and Pyrenees.
+// Les Monts du Cantal"). The first four are the ski regions; the next nine
+// arrived with hiking, whose catalogue reaches well beyond the Alps and
+// Pyrenees. Jura and Gironde arrived with cycling, both listed bare: a
+// mountain-bike crossing of the Jura and a ride through the Bordeaux
+// vineyards. Jura is one of UCPA's own region names; Gironde is the
+// destination itself, there being no Atlantic region to fold it into.
 export const FRENCH_REGIONS = [
   "Alpes du Nord", "Alpes du Sud", "Pyrénées", "Vallée du Mont Blanc",
   "Provence - Côte d'Azur", "Massif Central", "Occitanie - Méditerranée",
   "Paris - Ile de France", "Bretagne", "Corse", "Normandie", "Pays Basque",
-  "Alsace - Vosges",
+  "Alsace - Vosges", "Jura", "Gironde",
 ];
 
 // Trips abroad carry UCPA's own continent-level grouping in
@@ -54,6 +58,9 @@ export const BARE_DESTINATION_REGIONS = {
   Larzac: "Occitanie - Méditerranée",
   "Provence-Alpes-Côte d'Azur": "Provence - Côte d'Azur",
   Vosges: "Alsace - Vosges",
+  // A gravel crossing from the Écrins glaciers down to Marseille.
+  Ecrins: "Alpes du Sud",
+  "Écrins": "Alpes du Sud",
 };
 
 const KNOWN = {

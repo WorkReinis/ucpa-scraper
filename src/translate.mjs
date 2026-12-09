@@ -26,6 +26,26 @@ const CATEGORICAL_RULES = [
   ["Raquettes", "Snowshoeing"],
   ["Handiski (dual/tandem)", "Adaptive ski (dual/tandem)"],
   ["Trek-Randonnée pédestre", "Hiking & trekking"],
+  // Cycling activities and levels. Anchored to the whole string: "VTT" and
+  // "Initié" also occur in ski titles and prose, which must not change.
+  // Levels read "Discipline - Grade" like "Hiking - Level 3"; ticket cards
+  // show the part after the last " - ".
+  [/^VTT Descente-Pilotage$/, "Downhill MTB"],
+  [/^VTT électrique$/, "E-mountain biking"],
+  [/^Enduro VTT$/, "Enduro MTB"],
+  [/^VTT$/, "Mountain biking"],
+  [/^Vélo de route$/, "Road cycling"],
+  [/^Vélo de randonnée$/, "Bike touring"],
+  [/^Débutant - VTT All Mountain$/, "All-mountain MTB - Beginner"],
+  [/^Débutant - VTT DH et Enduro$/, "Downhill & enduro MTB - Beginner"],
+  [/^Initié VTT All Mountain$/, "All-mountain MTB - Intermediate"],
+  [/^Initié VTT DH et Enduro$/, "Downhill & enduro MTB - Intermediate"],
+  [/^Expert VTT All Mountain$/, "All-mountain MTB - Expert"],
+  [/^Expert VTT DH et Enduro$/, "Downhill & enduro MTB - Expert"],
+  [/^Initié Vélo \/ Vélo de route$/, "Road cycling - Intermediate"],
+  [/^Expert Vélo \/ Vélo de route$/, "Road cycling - Expert"],
+  [/^VTT - Ouvert à tous$/, "MTB - Open to all"],
+  [/^Jamais fait$/, "Never done it"],
 
   // Order matters: each rule runs against what earlier rules left behind, so
   // the longer label has to be listed before the prefix it contains.

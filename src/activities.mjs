@@ -23,7 +23,19 @@ const GROUPS = {
   Splitboard: ["Splitboard"],
   "Off-piste snowboard": ["Snowboard hors-piste"],
   "Hiking & trekking": ["Trek-Randonnée pédestre"],
+  // Cycling: UCPA's own disciplines, folded into four a rider would pick
+  // between. E-MTB trips are mountain biking with a motor; enduro sits with
+  // downhill because UCPA grades both on one "VTT DH et Enduro" ladder.
+  "Mountain biking": ["VTT", "VTT électrique"],
+  "Downhill & enduro": ["VTT Descente-Pilotage", "Enduro VTT"],
+  "Road cycling": ["Vélo de route"],
+  "Bike touring": ["Vélo de randonnée"],
 };
+
+/** Raw activities the cycling page owns (and its listing source keeps). */
+export const CYCLING_ACTIVITIES = [
+  "VTT", "VTT électrique", "VTT Descente-Pilotage", "Enduro VTT", "Vélo de route", "Vélo de randonnée",
+];
 
 // Sidelines, not disciplines anyone is planning a week around: adaptive ski,
 // biathlon, snowshoeing, and splitboard together account for 24 of ~1900
@@ -47,8 +59,9 @@ export const HIDDEN_ACTIVITIES = [
 // The app's pages. Winter sports is the original catalogue and stays exactly
 // that: every product *not* claimed by another section. Each other section
 // owns an explicit list of raw activities, shown on its own page with its own
-// filters, counts and changelog -- so adding hiking (or, later, other summer
-// activities) never changes a single row, facet or count on the ski page.
+// filters, counts and changelog -- so adding hiking and cycling (or, later,
+// other summer activities) never changes a single row, facet or count on the
+// ski page.
 export const SECTIONS = {
   winter: { id: "winter", label: "Winter sports" },
   hiking: {
@@ -57,6 +70,13 @@ export const SECTIONS = {
     activities: ["Trek-Randonnée pédestre"],
     // Trips run from a weekend to three weeks; ski weeks are all 7 days, so
     // the winter page has no duration filter.
+    durationFilter: true,
+  },
+  cycling: {
+    id: "cycling",
+    label: "Cycling",
+    activities: CYCLING_ACTIVITIES,
+    // Mostly 4-8 day stays, plus weekends and two-week tours abroad.
     durationFilter: true,
   },
 };
@@ -80,7 +100,9 @@ export const NON_WINTER_ACTIVITIES = Object.values(SECTIONS).flatMap((s) => s.ac
 // the date pairs to search and burn the quota on routes nobody asked for --
 // and half of it is abroad, where there's no gateway anyway. Its weeks still
 // display a quote when one already exists for the same region and dates.
-export const FLIGHTLESS_ACTIVITIES = ["Trek-Randonnée pédestre"];
+// Cycling is the same story: a May-September season on 2- to 22-day trips
+// starting any weekday, so it is kept out of the planner too.
+export const FLIGHTLESS_ACTIVITIES = ["Trek-Randonnée pédestre", ...CYCLING_ACTIVITIES];
 
 /** SQL predicate on a product alias: true when its weeks may be flight-quoted. */
 export function flightEligibleSql(productAlias) {

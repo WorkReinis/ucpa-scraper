@@ -10,6 +10,11 @@ const HIKING_PATH = "M252 70a48 48 0 1 0 96 0 48 48 0 1 0-96 0z"
   + "M410 176h14l30 324h-14z"
   + "M296 284l42 0 56 108 20 108h-40l-16-94-72-92z"
   + "M286 292l38 14-42 96-34 98h-40l40-110z";
+// A rider on a bike, same 576x512 box. Generated from simple shapes: each
+// wheel is an outer circle plus an inner one wound the other way (so the
+// default nonzero fill leaves the rim hollow), tubes and limbs are thick
+// segments, joints are discs.
+const CYCLING_PATH = "M18 404a100 100 0 1 0 200 0a100 100 0 1 0 -200 0zM38 404a80 80 0 1 1 160 0a80 80 0 1 1 -160 0zM358 404a100 100 0 1 0 200 0a100 100 0 1 0 -200 0zM378 404a80 80 0 1 1 160 0a80 80 0 1 1 -160 0zM104 404a14 14 0 1 0 28 0a14 14 0 1 0 -28 0zM444 404a14 14 0 1 0 28 0a14 14 0 1 0 -28 0zM118 413L262 413L262 395L118 395zM124 409L238 267L226 257L112 399zM272 402L242 260L222 264L252 406zM233 272L405 262L403 242L231 252zM268 413L422 305L410 287L256 395zM396 255L450 407L466 401L412 249zM207 261L267 255L265 241L205 247zM412 250L404 212L388 216L396 254zM379 219L423 223L425 209L381 205zM356 104a40 40 0 1 0 80 0a40 40 0 1 0 -80 0zM250 250L366 168L338 128L222 210zM327 148a25 25 0 1 0 50 0a25 25 0 1 0 -50 0zM211 230a25 25 0 1 0 50 0a25 25 0 1 0 -50 0zM343 155L405 233L423 219L361 141zM401 226a13 13 0 1 0 26 0a13 13 0 1 0 -26 0zM223 240L287 326L313 306L249 220zM284 316a16 16 0 1 0 32 0a16 16 0 1 0 -32 0zM291 308L227 376L245 392L309 324zM225 244L319 314L341 286L247 216zM312 300a18 18 0 1 0 36 0a18 18 0 1 0 -36 0zM317 294L267 396L293 408L343 306zM262 411L304 411L304 397L262 397zM242 404a20 20 0 1 0 40 0a20 20 0 1 0 -40 0z";
 
 const ART = {
   ski: { label: "SKI", scene: "resort", palette: "ski", sprite: "ski" },
@@ -20,12 +25,20 @@ const ART = {
   touring: { label: "SKI TOURING", scene: "alpine", palette: "touring", sprite: "touring" },
   splitboard: { label: "SPLITBOARD", scene: "ridge", palette: "splitboard", sprite: "snowboard" },
   hiking: { label: "HIKING", scene: "glade", palette: "hiking", sprite: "hiking" },
+  mtb: { label: "MOUNTAIN BIKING", scene: "glade", palette: "mtb", sprite: "cycling" },
+  downhill: { label: "DOWNHILL MTB", scene: "ridge", palette: "downhill", sprite: "cycling" },
+  road: { label: "ROAD CYCLING", scene: "alpine", palette: "road", sprite: "cycling" },
+  bikeTouring: { label: "BIKE TOURING", scene: "glade", palette: "bike-touring", sprite: "cycling" },
 };
 
 function activityArtworkKind(d) {
   const groups = d.activity_groups ?? [];
   const text = `${d.activity ?? ""} ${d.title ?? ""}`.toLowerCase();
   if (groups.includes("Hiking & trekking")) return "hiking";
+  if (groups.includes("Downhill & enduro")) return "downhill";
+  if (groups.includes("Mountain biking")) return "mtb";
+  if (groups.includes("Road cycling")) return "road";
+  if (groups.includes("Bike touring")) return "bikeTouring";
   if (groups.includes("Off-piste snowboard") || /off-piste snowboard/.test(text)) return "offPisteSnowboard";
   if (groups.includes("Off-piste ski") || /off-piste ski/.test(text)) return "offPisteSki";
   if (groups.includes("Splitboard") || /splitboard/.test(text)) return "splitboard";
@@ -143,6 +156,7 @@ function Sprite({ type }) {
   const path = type === "snowboard" ? SNOWBOARDING_PATH
     : type === "touring" ? TOURING_PATH
     : type === "hiking" ? HIKING_PATH
+    : type === "cycling" ? CYCLING_PATH
     : SKIING_PATH;
   const placement = type === "touring" ? { x: 12, y: 73, width: 116, height: 102 } : { x: 12, y: 64, width: 116, height: 104 };
   return <svg className="activity-art-sprite" {...placement} viewBox="0 0 576 512"><path d={path} /></svg>;

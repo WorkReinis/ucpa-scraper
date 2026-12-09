@@ -77,7 +77,7 @@
   white-space: nowrap;
 }
 
-/* Catalogue sections: one page per section (winter sports, hiking). */
+/* Catalogue sections: one page per section (winter sports, hiking, cycling). */
 .section-nav {
   display: inline-flex;
   align-items: center;
@@ -1494,6 +1494,10 @@
 .activity-artwork-off-piste-board { --art-sky: #ead6df; --art-mid: #b47791; --art-peak: #dfc6d1; --art-ground: #c99caf; --art-detail: #995a76; --art-structure: #804a63; }
 .activity-artwork-touring { --art-sky: #d8d3e9; --art-mid: #8879ba; --art-peak: #d1cbe4; --art-ground: #9a8dc4; --art-detail: #6657a0; --art-structure: #6c5d96; }
 .activity-artwork-hiking { --art-sky: #e4e9d2; --art-mid: #8d9c5e; --art-peak: #d6dcbc; --art-ground: #aab87d; --art-detail: #6c7c3f; --art-structure: #5e6c39; }
+.activity-artwork-mtb { --art-sky: #f0dcc4; --art-mid: #c0814b; --art-peak: #e6ccb0; --art-ground: #d2a273; --art-detail: #9c6130; --art-structure: #85512a; }
+.activity-artwork-downhill { --art-sky: #ecd0cb; --art-mid: #b9665a; --art-peak: #e2c2bc; --art-ground: #ca8a80; --art-detail: #9a4b40; --art-structure: #833f36; }
+.activity-artwork-road { --art-sky: #f1e6c2; --art-mid: #b89a3f; --art-peak: #e5d8ae; --art-ground: #ccb36a; --art-detail: #93782a; --art-structure: #7c6524; }
+.activity-artwork-bike-touring { --art-sky: #d2e6e9; --art-mid: #5f9aa5; --art-peak: #c6dcdf; --art-ground: #7fb0b8; --art-detail: #437f8a; --art-structure: #3b6f78; }
 .activity-artwork-splitboard { --art-sky: #cae0df; --art-mid: #559a97; --art-peak: #c4dad8; --art-ground: #73aaa7; --art-detail: #3f8581; --art-structure: #407975; }
 .activity-art-sky { fill: var(--art-sky); }
 .activity-art-mountain { fill: var(--art-mid); }
@@ -1814,7 +1818,7 @@
   .ticket-week-card, .ticket-details, .ticket-detail-column, .ticket-fav.pulse { animation: none !important; transition: none !important; }
 }
 
-/* Hiking cards have three facts (no coaching); keep them on one row in the
+/* Hiking and cycling cards have three facts (no coaching); keep them on one row in the
    breakpoints that lay the four ski facts out as a fixed grid. */
 @media (max-width: 860px) {
   .ticket-facts.ticket-facts-trip { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.7fr); }

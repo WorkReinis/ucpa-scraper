@@ -66,10 +66,27 @@ export const LEVEL_TIERS = {
   "Randonnée - Niveau 4": "Advanced",
   "Randonnée - Niveau 5": "Expert",
   // Generic UCPA ladder (Jamais fait < Déjà fait < Assure bien < Expert),
-  // used by a few hiking products instead of a hiking grade.
+  // used by a few hiking products instead of a hiking grade ("Jamais fait"
+  // is with the cycling grades below).
   "Assure bien": "Intermediate",
   // One glacier trek graded on the mountaineering scale.
   "Alpinisme - Niveau 2": "Advanced",
+  // UCPA's cycling ladders have three rungs, Débutant < Initié < Expert,
+  // separately for all-mountain and downhill/enduro mountain biking and for
+  // road cycling. Initié already means riding regularly (an hour of
+  // sustained effort, blue and red trails), so it spans the middle of the
+  // scale rather than its second step.
+  "Débutant - VTT All Mountain": "Beginner",
+  "Débutant - VTT DH et Enduro": "Beginner",
+  "Initié VTT All Mountain": "Intermediate",
+  "Initié VTT DH et Enduro": "Intermediate",
+  "Initié Vélo / Vélo de route": "Intermediate",
+  "Expert VTT All Mountain": "Expert",
+  "Expert VTT DH et Enduro": "Expert",
+  "Expert Vélo / Vélo de route": "Expert",
+  // Open-to-all bike park weeks, and the first rung of the generic ladder.
+  "VTT - Ouvert à tous": "Beginner",
+  "Jamais fait": "Beginner",
   // Not skill levels -- UCPA's CMS leaks these two into the level field on a
   // handful of otherwise-normal, bookable packages ("dépublié" = unpublished,
   // "Déjà fait" = already done). Mapped to Unrated so the product still gets

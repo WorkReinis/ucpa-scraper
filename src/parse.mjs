@@ -23,6 +23,14 @@ export const ACTIVITIES = [
   // Hiking and trekking -- its own listing source (src/scrape.mjs), France
   // and abroad, all year.
   "Trek-Randonnée pédestre",
+  // Cycling -- one listing source merging UCPA's six bike listings
+  // (src/scrape.mjs); see CYCLING_ACTIVITIES in src/activities.mjs.
+  "VTT Descente-Pilotage",
+  "VTT électrique",
+  "Enduro VTT",
+  "VTT",
+  "Vélo de route",
+  "Vélo de randonnée",
 ];
 
 const num = (s) =>
