@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { monthLabel } from "../formatters";
+import { durationLabel, monthLabel } from "../formatters";
 
 // Collapsed by default -- the panel grows to fit whatever the user opens
 // instead of scrolling internally, so starting every group closed keeps it
@@ -89,6 +89,14 @@ export default function FilterPanel({
           </Checkbox>
         ))}
       </Collapsible>
+
+      {meta.durationGroups?.length > 0 && <Collapsible label="Duration" activeCount={value.duration.length} fitContent>
+        {meta.durationGroups.map((band) => (
+          <Checkbox key={band} checked={value.duration.includes(band)} onChange={() => toggleIn("duration", band)} count={countOf(meta.durationCounts, band)}>
+            {durationLabel(band)}
+          </Checkbox>
+        ))}
+      </Collapsible>}
 
       <Collapsible label="Resort" activeCount={value.resort.length}>
         {Object.entries(meta.resortsByRegion).map(([region, resorts]) => (

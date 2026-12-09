@@ -30,6 +30,8 @@ const sectionFilterCases = {
     { month: ["2027-07"] },
     { minPrice: "300", maxPrice: "800" },
     { ageGroup: ["18-55"] },
+    { duration: ["5-6", "17-"] },
+    { duration: ["7-8"], month: ["2027-07"] },
   ],
 };
 

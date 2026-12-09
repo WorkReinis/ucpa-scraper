@@ -3,6 +3,7 @@ import { tierOf, tierRank } from "./levels.mjs";
 import {
   groupsOf, groupsPresent, HIDDEN_ACTIVITIES, NON_WINTER_ACTIVITIES, sectionById,
 } from "./activities.mjs";
+import { DURATION_BANDS, durationBandOf, parseDurationBand } from "./durations.mjs";
 import { FRENCH_REGIONS } from "./categories.mjs";
 import { findUnknownCategories } from "./categories.mjs";
 import { FLIGHT_REFRESH_DAYS, MONTHLY_SEARCH_LIMIT, ARRIVAL_MODES } from "./flights.mjs";
@@ -55,7 +56,14 @@ function pickFlightQuote(row, alias) {
   return quote;
 }
 
-function translateListing(row) {
+// The phrase rules in translate.mjs were written for ski titles. Applied to
+// French trek titles they only half-translate them ("GR5 : du soleil des
+// Southern Alps aux cimes..."), so other sections keep UCPA's own wording.
+function titleFor(section, title) {
+  return section.activities ? title : translate(title);
+}
+
+function translateListing(row, section) {
   const flight_quotes = {};
   for (const { alias, originGroup, mode } of FLIGHT_JOINS) {
     (flight_quotes[originGroup] ??= {})[mode] = pickFlightQuote(row, alias);
@@ -69,7 +77,7 @@ function translateListing(row) {
     flight_quotes,
     activity_groups: groupsOf(row.activity),
     tier: tierOf(row.level),
-    title: translate(row.title),
+    title: titleFor(section, row.title),
     activity: translate(row.activity),
     // Missing expertise_level is legitimate source data. Give it an explicit
     // label in every frontend instead of rendering a blank while retaining
@@ -235,7 +243,7 @@ export function getChangelogData(db, { limitDays = 7, section } = {}) {
     day.events.push({
       kind,
       code: row.code,
-      title: translate(row.title),
+      title: titleFor(scope.section, row.title),
       resort: row.resort,
       startDate: row.start_date,
       endDate: row.end_date,
@@ -263,6 +271,19 @@ export function getChangelogData(db, { limitDays = 7, section } = {}) {
   return [...byDay.values()];
 }
 
+// Only bands that hold a bookable week are offered, in length order.
+function durationMeta(facetRows) {
+  const counts = {};
+  for (const row of facetRows) {
+    const band = durationBandOf(row.days);
+    if (band) counts[band] = (counts[band] ?? 0) + 1;
+  }
+  return {
+    durationGroups: DURATION_BANDS.map((b) => b.id).filter((id) => counts[id]),
+    durationCounts: counts,
+  };
+}
+
 export function getFiltersData(db, { flightsConfigured = false, section } = {}) {
   const scope = sectionScope(section);
   const inSection = scope.product;
@@ -285,7 +306,7 @@ export function getFiltersData(db, { flightsConfigured = false, section } = {}) 
        WHERE ${col} IS NOT NULL AND ${inSection} ORDER BY ${col}`
     ).all(...scope.params).map((r) => r.v);
   const facetRows = db.prepare(
-    `SELECT resort, activity, level, instruction_type, age_min, age_max
+    `SELECT resort, activity, level, instruction_type, age_min, age_max, days
      FROM v_week_listing WHERE seats_left > 0 AND ${scope.code("")}`
   ).all(...scope.params);
   const tally = (mapper) => {
@@ -338,6 +359,7 @@ export function getFiltersData(db, { flightsConfigured = false, section } = {}) 
     instructionTypeCounts: tally((r) => [r.instruction_type]),
     ageGroups,
     ageGroupCounts: tally((r) => r.age_min != null && r.age_max != null ? [`${r.age_min}-${r.age_max}`] : []),
+    ...(scope.section.durationFilter ? durationMeta(facetRows) : {}),
     priceRange: { min: priceRangeRow.min, max: priceRangeRow.max },
     months: db
       .prepare(
@@ -405,6 +427,13 @@ export function getWeeksData(db, q = {}) {
     params.push(...groups.flat());
   }
 
+  if (q.duration && (!Array.isArray(q.duration) || q.duration.length > 0)) {
+    const bands = [].concat(q.duration).map(parseDurationBand).filter(Boolean);
+    if (!bands.length) bands.push({ min: -1, max: -1 });
+    where.push(`(${bands.map((b) => (b.max == null ? "wl.days >= ?" : "wl.days BETWEEN ? AND ?")).join(" OR ")})`);
+    params.push(...bands.flatMap((b) => (b.max == null ? [b.min] : [b.min, b.max])));
+  }
+
   if (q.minPrice) { where.push("wl.price >= ?"); params.push(Number(q.minPrice)); }
   if (q.maxPrice) { where.push("wl.price <= ?"); params.push(Number(q.maxPrice)); }
   if (q.month && (!Array.isArray(q.month) || q.month.length > 0)) {
@@ -450,5 +479,5 @@ export function getWeeksData(db, q = {}) {
     LEFT JOIN v_week_new wn ON wn.code = wl.code AND wn.start_date = wl.start_date${flightJoins}
     WHERE ${where.join(" AND ")}
     ORDER BY (wl.seats_left <= 0) ASC, ${orderBy}, wl.start_date ASC, wl.code ASC`;
-  return db.prepare(sql).all(...params).map(translateListing);
+  return db.prepare(sql).all(...params).map((row) => translateListing(row, scope.section));
 }

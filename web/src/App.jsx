@@ -73,6 +73,7 @@ const DEFAULT_FILTERS = {
   tier: [],
   instructionType: [],
   ageGroup: [],
+  duration: [],
   minPrice: "",
   maxPrice: "",
   month: [],
@@ -141,6 +142,7 @@ function hasActiveFilters(filters, favOnly) {
     filters.instructionType.length > 0 ||
     filters.month.length > 0 ||
     filters.ageGroup.length > 0 ||
+    filters.duration.length > 0 ||
     Boolean(filters.minPrice) ||
     Boolean(filters.maxPrice) ||
     filters.earlyArrival ||
@@ -208,6 +210,7 @@ function CatalogPage({ page }) {
     tier: filters.tier,
     instructionType: filters.instructionType,
     ageGroup: filters.ageGroup,
+    duration: filters.duration,
     minPrice: filters.minPrice,
     maxPrice: filters.maxPrice,
     month: filters.month,
@@ -266,6 +269,7 @@ function CatalogPage({ page }) {
     filters.instructionType.length +
     filters.month.length +
     filters.ageGroup.length +
+    filters.duration.length +
     (filters.minPrice || filters.maxPrice ? 1 : 0) +
     (filters.earlyArrival ? 1 : 0) +
     (favOnly ? 1 : 0);

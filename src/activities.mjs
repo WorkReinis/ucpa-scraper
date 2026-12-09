@@ -51,7 +51,14 @@ export const HIDDEN_ACTIVITIES = [
 // activities) never changes a single row, facet or count on the ski page.
 export const SECTIONS = {
   winter: { id: "winter", label: "Winter sports" },
-  hiking: { id: "hiking", label: "Hiking & trekking", activities: ["Trek-Randonnée pédestre"] },
+  hiking: {
+    id: "hiking",
+    label: "Hiking & trekking",
+    activities: ["Trek-Randonnée pédestre"],
+    // Trips run from a weekend to three weeks; ski weeks are all 7 days, so
+    // the winter page has no duration filter.
+    durationFilter: true,
+  },
 };
 export const DEFAULT_SECTION = "winter";
 
