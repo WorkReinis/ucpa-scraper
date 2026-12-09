@@ -1,5 +1,16 @@
 # CLAUDE.md
 
+## Working agreement: commit, open PRs and merge without asking
+
+The owner has said (2026-12-09) that for this project, committing, pushing
+the working branch, opening a pull request and merging it are routine and
+need no sign-off. When a change is done and checked (tests, web lint, and
+for data or UI changes `export:static` + `verify:static` and a look at the
+page), commit it, open the PR and squash-merge it, then report what
+shipped. Still stop and ask before anything that touches the `data`
+branch or `ucpa.db` by hand (see below), force-pushes, or deleting
+branches, workflows or data.
+
 ## Critical: never force-publish `ucpa.db` over the `data` branch
 
 `ucpa.db` is gitignored — it is never committed to `main`. The only copy of
@@ -33,7 +44,11 @@ summary says to run **Deploy GitHub Pages** afterwards. Both workflows name
 the Pages artifact `github-pages-<run attempt>`, so re-running a job whose
 deploy failed works too (with the default `github-pages` name, a re-run
 found the earlier attempt's artifact as well and failed with "Multiple
-artifacts named github-pages").
+artifacts named github-pages"). Both also retry the deploy once after 30
+seconds: deploy-pages looks its artifact up by listing the run's artifacts,
+and that listing can lag a just-finished upload ("Found 0 artifact(s)" in
+refresh run 48379075745). The lookup fails before any deployment is
+created, so the retry is safe.
 `data` carries real commits `git revert` can undo.
 `scripts/init-data-branch.ps1` (the one-time bootstrap, and the tool
 actually implicated in the incident) refuses outright if `data` already
