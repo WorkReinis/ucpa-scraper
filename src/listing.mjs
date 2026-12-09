@@ -22,6 +22,7 @@
 
 import { productIssues, wholePrice } from "./validation.mjs";
 import { KNOWN_REGIONS } from "./categories.mjs";
+import { productCodeFromUrl } from "./parse.mjs";
 
 const API_BASE = "https://www.ucpa.com/api/products";
 
@@ -72,11 +73,10 @@ export function listingApiUrl({ duration, activity, start = 0 }) {
   return `${API_BASE}?filters=${encodeURIComponent(filters)}&start=${start}&workspace=${WORKSPACE}`;
 }
 
-// Most product URLs read /sejour/{code}-{slug}, but a few use a slash instead
-// of the hyphen (/sejour/44103/revival-monoski-vacances). Accept either, or
-// those products are dropped for "no /sejour/ URL" despite being ordinary
-// bookable packages.
-const productCode = (url) => url.match(/\/sejour\/([a-z0-9]+)[-/]/i)?.[1]?.toLowerCase() ?? null;
+// Product URLs come in several shapes (/sejour/{code}-{slug},
+// /sejour/{code}/{slug}, /sejour/{resort}/{code}-{slug}, slugs containing
+// "/"); see productCodeFromUrl in src/parse.mjs.
+const productCode = productCodeFromUrl;
 
 /** One /api/products item -> the same row shape parseCard() produces, so
  *  db.upsert() and validation.productIssues() are unchanged by this path. */
