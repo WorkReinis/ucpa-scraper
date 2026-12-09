@@ -42,7 +42,7 @@ jobs:
     timeout-minutes: 180
     environment:
       name: github-pages
-      url: ${{ steps.deploy_first.outputs.page_url || steps.deploy_retry.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
     env:
       # Flights are paused: scheduled runs refresh the catalogue only and keep
       # the existing flight quotes. To resume flights, set this back to 'both'
@@ -184,27 +184,50 @@ jobs:
         with:
           path: web/dist
           name: github-pages-${{ github.run_attempt }}
-      # deploy-pages finds its artifact by listing the run's artifacts, and
-      # that listing can lag a just-finalized upload: refresh run 48379075745
-      # (2026-12-09) uploaded github-pages-1, then "Found 0 artifact(s)" 0.25s
-      # later. The lookup fails before any Pages deployment is created, so a
-      # second attempt after a pause is safe.
-      - name: Deploy
+      # deploy-pages looks its artifact up once, with no retry, and GitHub's
+      # artifact list sometimes lags an upload that just finalized: "No
+      # artifacts named github-pages-N were found" hit 3 of 5 deploys on
+      # 2026-12-09 with no GitHub incident open. So try once more after a
+      # minute. The "Deploy" step below keeps the id `deployment` so
+      # steps.deployment.outcome / outputs.page_url mean "the site deployed",
+      # whichever attempt did it.
+      - name: Deploy (first attempt)
         id: deploy_first
         if: env.OPERATION != 'dry-run'
         continue-on-error: true
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
-      - name: Wait for the Pages artifact to be listed
+      - name: Wait before retrying deploy
         if: env.OPERATION != 'dry-run' && steps.deploy_first.outcome == 'failure'
-        run: sleep 30
+        run: sleep 60
       - name: Deploy (retry)
         id: deploy_retry
         if: env.OPERATION != 'dry-run' && steps.deploy_first.outcome == 'failure'
+        continue-on-error: true
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Deploy
+        id: deployment
+        if: env.OPERATION != 'dry-run'
+        shell: bash
+        env:
+          FIRST: ${{ steps.deploy_first.outcome }}
+          FIRST_URL: ${{ steps.deploy_first.outputs.page_url }}
+          RETRY: ${{ steps.deploy_retry.outcome }}
+          RETRY_URL: ${{ steps.deploy_retry.outputs.page_url }}
+        run: |
+          if test "$FIRST" = success; then
+            url="$FIRST_URL"
+          elif test "$RETRY" = success; then
+            url="$RETRY_URL"
+            echo "::warning title=Pages deploy needed a retry::The first deploy attempt failed; the retry a minute later succeeded."
+          else
+            echo "::error title=Pages deploy failed::Both deploy attempts failed (first: ${FIRST:-not run}, retry: ${RETRY:-not run}). See those steps' logs."
+            exit 1
+          fi
+          echo "page_url=$url" >> "$GITHUB_OUTPUT"
 
       # !cancelled() lets these run after a failed site build/deploy; the
       # database_ready check keeps them from running after a failed scrape.
@@ -304,8 +327,8 @@ jobs:
             jq -r '"- Current flight coverage: \(.current)/\(.expected) cells (\(.priced) priced, \(.searchedUnpriced) no viable result, \(.missing) missing)\n- Flight quality flags: \(.invalidDateCells) invalid-date, \(.excessiveStopCells) excessive-stop, \(.sparseCandidateCells) sparse-candidate cells"' .flight-coverage.json >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "- Flight step: ${{ steps.flights.outputs.status || steps.flights.outcome }}" >> "$GITHUB_STEP_SUMMARY"
-          if test "${{ steps.database_ready.outcome }}" = "success" && test "${{ steps.deploy_first.outcome }}" != "success" && test "${{ steps.deploy_retry.outcome }}" != "success"; then
-            echo "- Site deploy: ${{ steps.deploy_retry.outcome || steps.deploy_first.outcome || 'not run' }} -- the database was still backed up and published; run **Deploy GitHub Pages** (or re-run this job) to update the site." >> "$GITHUB_STEP_SUMMARY"
+          if test "${{ steps.database_ready.outcome }}" = "success" && test "${{ steps.deployment.outcome }}" != "success"; then
+            echo "- Site deploy: ${{ steps.deployment.outcome || 'not run' }} -- the database was still backed up and published; run **Deploy GitHub Pages** (or re-run this job) to update the site." >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=Site not deployed::The database passed and was published to the data branch, but the site deploy did not succeed. Run the Deploy GitHub Pages workflow to update the site."
           fi
-          if test -n "${{ steps.deploy_first.outputs.page_url || steps.deploy_retry.outputs.page_url }}"; then echo "- Site: ${{ steps.deploy_first.outputs.page_url || steps.deploy_retry.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"; fi
+          if test -n "${{ steps.deployment.outputs.page_url }}"; then echo "- Site: ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"; fi

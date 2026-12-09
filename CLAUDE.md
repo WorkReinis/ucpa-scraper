@@ -44,11 +44,9 @@ summary says to run **Deploy GitHub Pages** afterwards. Both workflows name
 the Pages artifact `github-pages-<run attempt>`, so re-running a job whose
 deploy failed works too (with the default `github-pages` name, a re-run
 found the earlier attempt's artifact as well and failed with "Multiple
-artifacts named github-pages"). Both also retry the deploy once after 30
-seconds: deploy-pages looks its artifact up by listing the run's artifacts,
-and that listing can lag a just-finished upload ("Found 0 artifact(s)" in
-refresh run 48379075745). The lookup fails before any deployment is
-created, so the retry is safe.
+artifacts named github-pages"). Each workflow also retries Deploy once,
+a minute later, because deploy-pages sometimes can't find an artifact that
+just finished uploading ("No artifacts named github-pages-N were found").
 `data` carries real commits `git revert` can undo.
 `scripts/init-data-branch.ps1` (the one-time bootstrap, and the tool
 actually implicated in the incident) refuses outright if `data` already
