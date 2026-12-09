@@ -6,6 +6,12 @@ export const MAX_CATALOGUE_DROP_RATE = 0.15;
 export const MAX_DETAIL_FAILURE_RATE = 0.10;
 export const MAX_UNPARSEABLE_RATE = 0.02;
 export const MIN_UNPARSEABLE_TOLERANCE = 2;
+// Share of catalogue products that must come back with at least one dated
+// week. Healthy runs sit around 75%; the 2026-11 UCPA site update dropped it
+// to 0% while every run still "succeeded", silently emptying the calendar
+// for three weeks. Kept well below normal so seasonal sell-outs never trip it.
+export const MIN_WEEK_COVERAGE_RATE = 0.25;
+export const MIN_PRODUCTS_FOR_WEEK_COVERAGE = 20;
 
 const KNOWN_ACTIVITIES = new Set([...ACTIVITIES, "Ski ou snowboard"]);
 
@@ -126,6 +132,18 @@ export function assertDetailFailureRate(failed, total) {
   if (rate > MAX_DETAIL_FAILURE_RATE) {
     throw new Error(
       `strict scrape rejected ${failed}/${total} week/detail failures (${Math.round(rate * 100)}%)`
+    );
+  }
+  return rate;
+}
+
+export function assertWeekCoverage(productsWithWeeks, total) {
+  if (total < MIN_PRODUCTS_FOR_WEEK_COVERAGE) return null;
+  const rate = productsWithWeeks / total;
+  if (rate < MIN_WEEK_COVERAGE_RATE) {
+    throw new Error(
+      `strict scrape rejected week coverage: only ${productsWithWeeks}/${total} products `
+      + `(${Math.round(rate * 100)}%) returned any dated weeks -- UCPA's booking widget may have changed`
     );
   }
   return rate;

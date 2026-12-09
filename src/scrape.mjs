@@ -26,7 +26,7 @@ import { fetchWeeks } from "./weeks.mjs";
 import { parseDetails } from "./details.mjs";
 import { findUnknownCategories } from "./categories.mjs";
 import {
-  assertDetailFailureRate, detailIssues, sourceIssues,
+  assertDetailFailureRate, assertWeekCoverage, detailIssues, sourceIssues,
   sourceWarnings as sourceWarningMessages,
 } from "./validation.mjs";
 import { writeDiagnostic } from "./diagnostics.mjs";
@@ -259,6 +259,9 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
     detailFailureRate = strict
       ? assertDetailFailureRate(detailFailures.length, rows.length)
       : (rows.length === 0 ? 1 : detailFailures.length / rows.length);
+    const productsWithWeeks = new Set(weeks.map((w) => w.code)).size;
+    console.log(`${productsWithWeeks}/${rows.length} products returned dated weeks (${weeks.length} weeks total).`);
+    if (strict) assertWeekCoverage(productsWithWeeks, rows.length);
   } catch (error) {
     error.summary = {
       products: rows.length, sourceFailures, sourceWarnings, sourceSnapshots, detailFailures,

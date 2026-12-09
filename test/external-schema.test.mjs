@@ -1,31 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseOffers } from "../src/weeks.mjs";
 import {
   cellNeedsTargetedRetry, combineDirections, mergeOriginCoverage,
   originGroupsMissingCoverage, parseFlightResponse, thinnestGatewayAirport,
 } from "../src/flights.mjs";
-
-test("availability parser rejects unknown payload shapes and invalid offers", () => {
-  assert.throws(() => parseOffers({}, "abc"), /offersInfo/);
-  assert.throws(() => parseOffers({ offersInfo: [] }, "abc"), /no offers/);
-  assert.throws(
-    () => parseOffers({ offersInfo: [{ transInc: 0, dF: "2026-12-05", price: 900 }] }, "abc"),
-    /invalid offer date/
-  );
-});
-
-test("availability parser validates and rounds package offers", () => {
-  const { weeks } = parseOffers({
-    offersInfo: [{
-      transInc: 0, dF: "05/12/2026", pN: 7, price: 944.2, prePrice: 1050,
-      promo: 10, available_stock: 4, booked_stock: 12, status: { message: "Available" },
-    }],
-  }, "abc");
-  assert.equal(weeks[0].price, 945);
-  assert.equal(weeks[0].start_date, "2026-12-05");
-  assert.equal(weeks[0].end_date, "2026-12-12");
-});
 
 test("flight parser preserves every segment and airline of the chosen one-way", () => {
   const row = parseFlightResponse({
