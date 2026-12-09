@@ -39,8 +39,9 @@ push always fast-forwarded, whatever `ucpa.db` held, and any commit pushed
 to `data` mid-run had its content silently replaced by the run's copy
 (restored before that commit existed). Refresh run 48334486038 restored
 `data` at 15:28:21Z; a hand-made commit `1b97549` ("Merge mis-coded product
-'grand' into 47216") was pushed at ~15:29Z, and the run's publish then
-overwrote it. **Never "fix" a rejected publish by rebasing onto a freshly
+'grand' into 47216") was pushed at ~15:29Z. Its publish step would have
+overwritten that commit; it survived only because the run failed at its
+Deploy step first, so publish never ran. **Never "fix" a rejected publish by rebasing onto a freshly
 fetched `origin/data`**: `ucpa.db` is a binary blob, so "on top of the new
 tip" just means "overwrite the new tip".
 
