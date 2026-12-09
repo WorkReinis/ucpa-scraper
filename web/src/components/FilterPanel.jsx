@@ -46,7 +46,7 @@ export default function FilterPanel({
   meta, value, onChange,
   includeFlightCosts, onIncludeFlightCostsChange,
   showFlightToggle = true,
-  // Pages without flight quotes (hiking) hide "Flying from" and early arrival.
+  // Pages without flight quotes (hiking, cycling) hide "Flying from" and early arrival.
   showFlights = true,
   favOnly, onFavOnlyChange, favCount,
 }) {

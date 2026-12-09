@@ -21,7 +21,8 @@ import {
   open, startRun, upsert, finishRun, upsertWeek, markWeeksChecked, setProductDetails,
   markProductDetailsFailure, insertSourceSnapshot, insertScrapeIssue,
 } from "./db.mjs";
-import { fetchActivityProducts } from "./listing.mjs";
+import { collectRows, fetchSourceProducts } from "./listing.mjs";
+import { CYCLING_ACTIVITIES } from "./activities.mjs";
 import { fetchWeeks } from "./weeks.mjs";
 import { parseDetails } from "./details.mjs";
 import { findUnknownCategories } from "./categories.mjs";
@@ -46,6 +47,11 @@ import { writeDiagnostic } from "./diagnostics.mjs";
 // duration segment (weekends through three-week treks abroad), and UCPA's
 // activity_label filter also matches any trip with a hike in it (diving in
 // Martinique, surf in Morocco), about 40% of what it returns.
+//
+// And { url, alsoUrls, mainActivities } reads several listings as one
+// source (src/listing.mjs fetchSourceProducts): cycling is spread over six
+// UCPA labels, some with only two or three adult trips -- too few to be
+// held to the per-source drop check on their own.
 const SOURCES = [
   "https://www.ucpa.com/activites/semaine/sejour-snowboard",
   "https://www.ucpa.com/activites/semaine/sejour-snowboard-hors-piste",
@@ -56,6 +62,19 @@ const SOURCES = [
   {
     url: "https://www.ucpa.com/activites/sejour-trek-randonnee-pedestre",
     mainActivities: ["Trek-Randonnée pédestre"],
+  },
+  {
+    url: "https://www.ucpa.com/activites/sejour-vtt",
+    alsoUrls: [
+      "https://www.ucpa.com/activites/sejour-vtt-descente-pilotage",
+      "https://www.ucpa.com/activites/sejour-enduro-vtt",
+      "https://www.ucpa.com/activites/sejour-vtt-electrique",
+      "https://www.ucpa.com/activites/sejour-velo-de-route",
+      "https://www.ucpa.com/activites/sejour-velo-de-randonnee",
+    ],
+    // As with hiking, these labels also match trips that merely include a
+    // ride (multi-activity weeks, tours abroad); only bike trips are kept.
+    mainActivities: CYCLING_ACTIVITIES,
   },
 ].map((source) => (typeof source === "string" ? { url: source } : source));
 
@@ -113,8 +132,9 @@ export async function warmImageVariants(imageUrls) {
 
 /** Every product for one listing source, straight off UCPA's product API.
  *  See src/listing.mjs for why the listing HTML is no longer read here. */
-async function crawl({ url: base, mainActivities }, previousProduct) {
-  const result = await fetchActivityProducts(base, { ua: UA, previousProduct, mainActivities });
+async function crawl(source, previousProduct) {
+  const base = source.url;
+  const result = await fetchSourceProducts(source, { ua: UA, previousProduct });
   const skipped = result.excluded.length > 0
     ? `, ${result.excluded.length} out of scope skipped`
     : "";
@@ -192,7 +212,13 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
           warning: `${repair.code}: repaired region ${repair.rawRegion ?? "missing"} -> ${repair.repairedRegion}`,
         });
       }
-      for (const r of result.rows) collected.set(r.code, r);
+      for (const clash of collectRows(collected, result.rows)) {
+        console.warn(`  ! code clash: ${clash.code} kept ${clash.kept}, skipped ${clash.skipped}`);
+        sourceWarnings.push({
+          source: src,
+          warning: `${clash.code}: code already taken by ${clash.kept}; skipped ${clash.skipped}`,
+        });
+      }
     } catch (e) {
       console.error("  ! failed:", e.message);
       sourceFailures.push({ source: src, error: e.message });

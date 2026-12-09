@@ -93,8 +93,9 @@ const SORTS = [
 
 // The app's pages, one per catalogue section (src/activities.mjs SECTIONS).
 // Winter is the original page, unchanged: flights, early arrival, coaching.
-// Hiking runs all year in France and abroad with no flight quotes, so its page
-// drops everything flight-related and words its cards for trips, not weeks.
+// Hiking and cycling run on their own dates in France and abroad with no
+// flight quotes, so their pages drop everything flight-related and word
+// their cards for trips, not weeks.
 const PAGES = {
   winter: {
     section: "winter",
@@ -118,9 +119,20 @@ const PAGES = {
     emptyTitle: "No trips match",
     emptyBody: "Try loosening a filter or two to see more trips.",
   },
+  cycling: {
+    section: "cycling",
+    href: "#/cycling",
+    navLabel: "Cycling",
+    title: "UCPA Tracker · Cycling",
+    tagline: "Mountain bike, downhill, road and touring trips",
+    flights: false,
+    footerLine: "Your next ride, made simpler.",
+    emptyTitle: "No trips match",
+    emptyBody: "Try loosening a filter or two to see more trips.",
+  },
 };
 
-// Hash routing (#/hiking) so the static GitHub Pages build needs no server
+// Hash routing (#/hiking, #/cycling) so the static GitHub Pages build needs no server
 // rewrites, and the bare URL -- every existing bookmark -- stays the ski page.
 function pageFromHash() {
   const id = window.location.hash.replace(/^#\/?/, "");

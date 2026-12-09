@@ -106,6 +106,62 @@ eleven Nepal treks into one product. `src/listing.mjs` now recognises a
 destination slug in front of the code. The only existing product whose code
 changed is the adaptive-ski package at Serre Chevalier (`grand` -> `47216`).
 
+## Cycling
+
+A third page, "Cycling" (`#/cycling`), covers UCPA's bike trips: about 70
+adult products, May to September, 2 to 22 days, mostly in the Alps and
+Pyrenees plus a few abroad (Scotland, Belgium, Morocco, Cambodia). It works
+like hiking: its own `SECTIONS` entry in `src/activities.mjs`, its own
+static data folder (`web/public/data/cycling/`), no flight searches
+(`FLIGHTLESS_ACTIVITIES`), UCPA's French titles, and the Duration filter.
+The activity filter offers four disciplines, folded from UCPA's labels:
+
+| Discipline | UCPA activities |
+|---|---|
+| Mountain biking | VTT, VTT électrique |
+| Downhill & enduro | VTT Descente-Pilotage, Enduro VTT |
+| Road cycling | Vélo de route |
+| Bike touring | Vélo de randonnée |
+
+Things specific to cycling:
+
+- **One source, six listings.** UCPA spreads bikes over six activity
+  labels (`sejour-vtt`, `-vtt-descente-pilotage`, `-enduro-vtt`,
+  `-vtt-electrique`, `-velo-de-route`, `-velo-de-randonnee`), and some carry
+  only two or three adult trips. Each source must not drop more than 15% or
+  return nothing, so as separate sources one sold-out touring trip would
+  reject the whole nightly refresh. They are declared as one source, `{ url,
+  alsoUrls, mainActivities }`, read by `fetchSourceProducts` in
+  `src/listing.mjs` and judged as one (~70 products). (Asking the API for
+  several labels at once does not return their union, so each listing is
+  still read separately.) As with hiking, `mainActivities` drops the trips
+  that merely include a ride (multi-activity weeks, tours abroad), and the
+  enduro listing currently holds only teen camps, which the adults-only rule
+  drops.
+- **Levels.** UCPA grades bikes on three-rung ladders (Débutant < Initié <
+  Expert) for all-mountain, downhill/enduro and road. They map to Beginner,
+  Intermediate and Expert: Initié already means riding regularly.
+- **Regions.** "Jura" and "Gironde" (both listed bare) became French
+  regions; "Ecrins" maps to the Southern Alps.
+- **Translations** of the new activity and level names are anchored to the
+  whole string, because "VTT" and "Initié" also occur in ski titles and
+  level names that must not change.
+
+One adult road trip ("Les plus beaux cols de Serre-Ponçon") is published
+with a literal `null` product code, so it has no key to store under. It is
+quarantined as an unparseable card, within the source's tolerance, and
+shows up as a warning in each run's summary until UCPA fixes the page.
+
+Cycling also surfaced a code clash. UCPA publishes the Dévoluy hike at
+`/sejour/46018-...` although its own package code is 46017, and 46018 is
+really a Mont Ventoux road trip. The product code is read from the URL, so
+both claim 46018. When two sources returned one code, the later one used to
+overwrite the earlier silently. Now the first holder keeps it
+(`collectRows` in `src/listing.mjs`): the hike, which has held 46018 since
+hiking was added, stays on the hiking page, and the Ventoux trip is skipped
+with a source warning until UCPA fixes the URL. The same product reached
+through several listings (same URL) still merges as before.
+
 ## Quickstart
 
 ```bash
@@ -156,9 +212,9 @@ For a single deployable process: `npm run build --prefix web`, then
 
 The hosted app is a static snapshot: GitHub Actions runs the same SQLite
 scraper, exports `catalog.json` and `filters.json` (one pair per page:
-`data/` for winter, `data/hiking/` for hiking), then deploys the React
-build to GitHub Pages. Filtering, sorting, favorites, and the 20-row load-more
-pagination happen in the browser. The SQLite database itself is never
+`data/` for winter, `data/hiking/` and `data/cycling/` for the others), then
+deploys the React build to GitHub Pages. Filtering, sorting, favorites, and
+the 20-row load-more pagination happen in the browser. The SQLite database itself is never
 published.
 
 One-time setup after creating a public GitHub repository:
@@ -367,8 +423,8 @@ matches on title too.
 ## Manners
 
 Rate limited to 1 req/1.5s. A full run is ~150 listing API requests plus 2
-requests per product (page + booking JSON) -- around 1,350 requests for the
-current ~600-product ski + hiking catalogue, spread over about half an hour.
+requests per product (page + booking JSON) -- around 1,500 requests for the
+current ~670-product ski + hiking + cycling catalogue, spread over about half an hour.
 Slow and sequential by design. Keep
 it there: don't parallelise, don't poll more than daily, don't redistribute
 the data. This is personal price monitoring of public pages, but UCPA's CGI
