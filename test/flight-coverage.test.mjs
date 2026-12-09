@@ -60,3 +60,25 @@ test("coverage report distinguishes current cells, legacy fallbacks, and missing
   assert.equal(report.complete, false);
   db.close();
 });
+
+test("hiking weeks never count toward expected flight coverage", () => {
+  const db = open(":memory:");
+  const start = daysFromNow(120);
+  const end = daysFromNow(124);
+  // A trek in a gateway-mapped region on dates no ski week uses: if hiking
+  // reached the planner, this would add 4 expected cells (and 4 searches).
+  db.prepare(
+    `INSERT INTO product (code, resort, region, activity, first_seen, last_seen)
+     VALUES ('trekfixture', 'Vercors', 'Alpes du Nord', 'Trek-Randonnée pédestre',
+             datetime('now'), datetime('now'))`
+  ).run();
+  db.prepare(
+    `INSERT INTO week
+       (code, start_date, end_date, price, status, seats_left, booked, observed_at)
+     VALUES ('trekfixture', ?, ?, 600, 'Available', 5, 0, datetime('now'))`
+  ).run(start, end);
+
+  const report = flightCoverageReport(db);
+  assert.equal(report.expected, 0);
+  db.close();
+});

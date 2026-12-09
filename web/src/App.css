@@ -1464,6 +1464,7 @@
 .activity-artwork-off-piste-ski { --art-sky: #c7e3d1; --art-mid: #6fac86; --art-peak: #c8ded0; --art-ground: #8cba9b; --art-detail: #4e8f6b; --art-structure: #588969; }
 .activity-artwork-off-piste-board { --art-sky: #ead6df; --art-mid: #b47791; --art-peak: #dfc6d1; --art-ground: #c99caf; --art-detail: #995a76; --art-structure: #804a63; }
 .activity-artwork-touring { --art-sky: #d8d3e9; --art-mid: #8879ba; --art-peak: #d1cbe4; --art-ground: #9a8dc4; --art-detail: #6657a0; --art-structure: #6c5d96; }
+.activity-artwork-hiking { --art-sky: #e4e9d2; --art-mid: #8d9c5e; --art-peak: #d6dcbc; --art-ground: #aab87d; --art-detail: #6c7c3f; --art-structure: #5e6c39; }
 .activity-artwork-splitboard { --art-sky: #cae0df; --art-mid: #559a97; --art-peak: #c4dad8; --art-ground: #73aaa7; --art-detail: #3f8581; --art-structure: #407975; }
 .activity-art-sky { fill: var(--art-sky); }
 .activity-art-mountain { fill: var(--art-mid); }

@@ -20,6 +20,9 @@ export const ACTIVITIES = [
   // Adaptive skiing. Reaches the ski/snowboard listings because UCPA tags
   // these packages with the same activity labels we query.
   "Handiski (dual/tandem)",
+  // Hiking and trekking -- its own listing source (src/scrape.mjs), France
+  // and abroad, all year.
+  "Trek-Randonnée pédestre",
 ];
 
 const num = (s) =>

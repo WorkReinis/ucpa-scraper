@@ -43,6 +43,7 @@ import {
   searchWithProvider as providerSearchWithProvider, configuredProviders,
 } from "./providers/index.mjs";
 import { MAX_FLIGHT_STOPS } from "./flight-config.mjs";
+import { flightEligibleSql } from "./activities.mjs";
 
 export const MONTHLY_SEARCH_LIMIT = 225; // SerpApi free-tier ceiling
 // Widened 6 -> 8 (2026-09): SerpApi's 225 free searches are the entire
@@ -458,6 +459,7 @@ export async function runFlightRefresh({
     `SELECT DISTINCT w.start_date, w.end_date, p.resort, p.region
      FROM v_week_current w JOIN product p ON p.code = w.code
      WHERE w.seats_left > 0 AND w.end_date IS NOT NULL
+       AND ${flightEligibleSql("p")}
        AND w.start_date > date('now') AND w.start_date <= date('now', ?)
      ORDER BY w.start_date`
   ).all(`+${FLIGHT_MONTHS_AHEAD} months`);

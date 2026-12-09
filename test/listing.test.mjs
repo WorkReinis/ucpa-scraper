@@ -39,6 +39,17 @@ test("a listing URL becomes the duration/activity filter behind it", () => {
   assert.throws(() => activityFilterFromUrl("https://www.ucpa.com/activites"), /cannot derive/);
 });
 
+test("a listing URL without a duration filters on activity alone", () => {
+  assert.deepEqual(
+    activityFilterFromUrl("https://www.ucpa.com/activites/sejour-trek-randonnee-pedestre"),
+    { duration: null, activity: "trek-randonnee-pedestre" }
+  );
+  const url = listingApiUrl({ duration: null, activity: "trek-randonnee-pedestre" });
+  const filters = JSON.parse(decodeURIComponent(new URL(url).searchParams.get("filters")));
+  assert.equal("duration" in filters, false);
+  assert.deepEqual(filters.activity_label, ["trek-randonnee-pedestre"]);
+});
+
 test("an API item maps to a product row the catalogue already accepts", () => {
   const row = parseApiItem(item);
   assert.deepEqual(productIssues(row), []);
@@ -72,11 +83,16 @@ test("the region-prefixed destination shape (landscape = country) is parsed", ()
     assert.equal(row.resort, resort);
     assert.deepEqual(productIssues(row), []);
   }
-  // Bare destination + country-only landscape: no region, so it is quarantined
-  // (or repaired from history) rather than stored as region "France".
-  const bare = parseApiItem({ ...item, center_or_destination_name: "Queyras", geographical_landscape: "France" });
+  // A bare destination nobody has mapped + country-only landscape: no region,
+  // so it is quarantined (or repaired from history) rather than stored as
+  // region "France".
+  const bare = parseApiItem({ ...item, center_or_destination_name: "Morvan", geographical_landscape: "France" });
   assert.equal(bare.region, null);
-  assert.equal(bare.resort, "Queyras");
+  assert.equal(bare.resort, "Morvan");
+  // A mapped one gets its region.
+  const queyras = parseApiItem({ ...item, center_or_destination_name: "Queyras", geographical_landscape: "France" });
+  assert.equal(queyras.region, "Alpes du Sud");
+  assert.equal(queyras.resort, "Queyras");
 });
 
 test("cent-precision fares are rounded to whole euros before storage", () => {
@@ -121,4 +137,87 @@ test("a generic region is repaired only from an unchanged trusted product", () =
   });
   assert.equal(untrusted.row.region, "FRANCE");
   assert.equal(untrusted.repair, null);
+});
+
+// Shape copied from a real hiking /api/products item.
+const trek = {
+  url: "/sejour/nepal/paaktmm44-lacs-sacres-du-langtangcopy-circuit",
+  product_name: "Lacs sacrés du Langtang - Février à mai 27",
+  product_age_min: 18,
+  product_age_max: 55,
+  product_days_duration_including_transportation: 15,
+  product_nights_duration: 12,
+  expertise_level: "Randonnée - Niveau 3",
+  center_or_destination_name: "Népal",
+  geographical_landscape: "Asie",
+  activity_name: "Trek-Randonnée pédestre",
+  price: 2540,
+  prediscountPrice: 2540,
+  discount_percentage: 0,
+  transport_included: 1,
+  start_date: "20/02",
+};
+
+test("a destination slug before the code no longer becomes the code", () => {
+  // Before: every one of these read as the slug ("nepal", "grand", "cape"),
+  // so distinct products collapsed into one.
+  for (const [url, code] of [
+    ["/sejour/nepal/paaktmm44-lacs-sacres-du-langtangcopy-circuit", "paaktmm44"],
+    ["/sejour/grand-serre-chevalier/47216-sejour-adapte-ski-plein-temps-vacances", "47216"],
+    ["/sejour/afrique-du-sud-cape-town/paalcpx10-kitesurf-and-decouverte-vie-sauvage-vacances", "paalcpx10"],
+    // Shapes that already worked keep exactly the same code (it's the key).
+    ["/sejour/sfavisn37-ski-pack-plein-temps-vacances", "sfavisn37"],
+    ["/sejour/44103/revival-monoski-vacances", "44103"],
+    ["/sejour/sfaslan07-snowboard-4061m-vacances", "sfaslan07"],
+  ]) {
+    assert.equal(parseApiItem({ ...item, url }).code, code, url);
+  }
+  // Kids' pages end in /colos; some codes have no digit at all.
+  assert.equal(parseApiItem({ ...item, url: "/sejour/matbaskyb-randonnee-corse-gr20-circuit/colos" }).code, "matbaskyb");
+  // UCPA's CMS publishes some pages with a literal "null" for the code.
+  assert.equal(parseApiItem({ ...item, url: "/sejour/null-pyrenees-sauvages-vacances" }), null);
+  assert.equal(parseApiItem({ ...item, url: "/sejour/forio/null-farandole-italienne-8j-vacances/colos" }), null);
+});
+
+test("a trek abroad maps to its continent and destination", () => {
+  const row = parseApiItem(trek);
+  assert.deepEqual(productIssues(row), []);
+  assert.equal(row.code, "paaktmm44");
+  assert.equal(row.region, "Asie");
+  assert.equal(row.resort, "Népal");
+  assert.equal(row.country, null);
+  assert.equal(row.activity, "Trek-Randonnée pédestre");
+});
+
+test("French hiking destinations resolve to a region", () => {
+  for (const [destination, region, resort] of [
+    ["Massif Central  - Les Monts du Cantal", "Massif Central", "Les Monts du Cantal"],
+    ["Provence - Côte d'Azur - Sormiou", "Provence - Côte d'Azur", "Sormiou"],
+    ["Paris - Ile de France - Bois-le-Roi", "Paris - Ile de France", "Bois-le-Roi"],
+    ["Pyrénées", "Pyrénées", "Pyrénées"],
+    ["Vercors", "Alpes du Nord", "Vercors"],
+    ["Alpes du Sud - Grand Serre Chevalier", "Alpes du Sud", "Grand Serre Chevalier"],
+  ]) {
+    const row = parseApiItem({
+      ...trek, url: "/sejour/43328-rando", center_or_destination_name: destination,
+      geographical_landscape: "France",
+    });
+    assert.equal(row.region, region, destination);
+    assert.equal(row.resort, resort, destination);
+    assert.equal(row.country, "France");
+    assert.deepEqual(productIssues(row), [], destination);
+  }
+});
+
+test("a scoped source keeps only its main activity", () => {
+  const hiking = { mainActivities: ["Trek-Randonnée pédestre"] };
+  assert.equal(isOutOfScope(parseApiItem(trek), hiking), false);
+  // A diving trip that merely includes a hike day comes back from the same
+  // listing; it is out of scope, not malformed.
+  const diving = parseApiItem({ ...trek, activity_name: "Plongée" });
+  assert.equal(isOutOfScope(diving, hiking), true);
+  // Unscoped sources (the ski ones) are unaffected.
+  assert.equal(isOutOfScope(diving), false);
+  // Adults only still applies.
+  assert.equal(isOutOfScope(parseApiItem({ ...trek, product_age_min: 14 }), hiking), true);
 });

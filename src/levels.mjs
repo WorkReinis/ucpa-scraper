@@ -57,6 +57,19 @@ export const LEVEL_TIERS = {
   // this scale, so they share it rather than inventing a rung above it.
   "Ski de randonnée - Niveau 3": "Expert",
   "Ski de randonnée - Niveau 4": "Expert",
+  // UCPA's hiking grades. Niveau 1 is a few hours a day on easy paths, each
+  // grade adds daily distance and climb, Niveau 5 is long, steep days for
+  // seasoned trekkers -- a clean five-rung ladder, mapped one to one.
+  "Randonnée - Niveau 1": "Beginner",
+  "Randonnée - Niveau 2": "Novice",
+  "Randonnée - Niveau 3": "Intermediate",
+  "Randonnée - Niveau 4": "Advanced",
+  "Randonnée - Niveau 5": "Expert",
+  // Generic UCPA ladder (Jamais fait < Déjà fait < Assure bien < Expert),
+  // used by a few hiking products instead of a hiking grade.
+  "Assure bien": "Intermediate",
+  // One glacier trek graded on the mountaineering scale.
+  "Alpinisme - Niveau 2": "Advanced",
   // Not skill levels -- UCPA's CMS leaks these two into the level field on a
   // handful of otherwise-normal, bookable packages ("dépublié" = unpublished,
   // "Déjà fait" = already done). Mapped to Unrated so the product still gets
