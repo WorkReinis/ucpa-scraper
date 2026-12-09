@@ -218,7 +218,7 @@ export function getFiltersData(db, { flightsConfigured = false } = {}) {
   const notHiddenProduct = `activity NOT IN (${HIDDEN_ACTIVITY_PLACEHOLDERS})`;
   const resortsByRegion = {};
   for (const r of db.prepare(
-    `SELECT DISTINCT resort, region FROM product
+    `SELECT DISTINCT resort, region FROM v_product_current
      WHERE resort IS NOT NULL AND ${notHiddenProduct} ORDER BY resort`
   ).all(...HIDDEN_ACTIVITIES)) {
     const region = translate(r.region);
@@ -227,7 +227,7 @@ export function getFiltersData(db, { flightsConfigured = false } = {}) {
 
   const distinct = (col) =>
     db.prepare(
-      `SELECT DISTINCT ${col} v FROM product
+      `SELECT DISTINCT ${col} v FROM v_product_current
        WHERE ${col} IS NOT NULL AND ${notHiddenProduct} ORDER BY ${col}`
     ).all(...HIDDEN_ACTIVITIES).map((r) => r.v);
   const facetRows = db.prepare(
@@ -394,6 +394,6 @@ export function getWeeksData(db, q = {}) {
     LEFT JOIN v_week_delta wd ON wd.code = wl.code AND wd.start_date = wl.start_date
     LEFT JOIN v_week_new wn ON wn.code = wl.code AND wn.start_date = wl.start_date${flightJoins}
     WHERE ${where.join(" AND ")}
-    ORDER BY (wl.seats_left <= 0) ASC, ${orderBy}`;
+    ORDER BY (wl.seats_left <= 0) ASC, ${orderBy}, wl.start_date ASC, wl.code ASC`;
   return db.prepare(sql).all(...params).map(translateListing);
 }
