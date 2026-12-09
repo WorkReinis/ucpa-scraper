@@ -44,6 +44,28 @@ export const HIDDEN_ACTIVITIES = [
   "Splitboard",
 ];
 
+// The app's pages. Winter sports is the original catalogue and stays exactly
+// that: every product *not* claimed by another section. Each other section
+// owns an explicit list of raw activities, shown on its own page with its own
+// filters, counts and changelog -- so adding hiking (or, later, other summer
+// activities) never changes a single row, facet or count on the ski page.
+export const SECTIONS = {
+  winter: { id: "winter", label: "Winter sports" },
+  hiking: { id: "hiking", label: "Hiking & trekking", activities: ["Trek-Randonnée pédestre"] },
+};
+export const DEFAULT_SECTION = "winter";
+
+/** Section id (or nothing, for the default) -> its definition; throws on an
+ *  unknown id rather than silently serving the wrong catalogue. */
+export function sectionById(id = DEFAULT_SECTION) {
+  const section = Object.hasOwn(SECTIONS, id ?? DEFAULT_SECTION) ? SECTIONS[id ?? DEFAULT_SECTION] : null;
+  if (!section) throw new Error(`unknown section: ${id}`);
+  return section;
+}
+
+/** Raw activities a non-winter section has claimed. */
+export const NON_WINTER_ACTIVITIES = Object.values(SECTIONS).flatMap((s) => s.activities ?? []);
+
 // Activities never sent to the flight search. Flights exist to price getting
 // to a ski week: SerpApi allows 225 searches a month, and a full winter is
 // already ~70 of them. Hiking runs all year on irregular dates (2 to 21

@@ -3,8 +3,25 @@ import { filterCatalog } from "./staticCatalog";
 const BASE = "/api";
 const STATIC_DATA = import.meta.env.VITE_STATIC_DATA === "1";
 const STATIC_BASE = `${import.meta.env.BASE_URL}data`;
-let staticCatalogPromise;
-let staticFiltersPromise;
+// One cache per page section. The winter page keeps the original data/
+// files; every other section lives in data/{section}/ (src/export-static.mjs).
+const staticCatalogPromises = new Map();
+const staticFiltersPromises = new Map();
+const DEFAULT_SECTION = "winter";
+
+function staticDir(section) {
+  return section === DEFAULT_SECTION ? STATIC_BASE : `${STATIC_BASE}/${section}`;
+}
+
+function cachedJson(cache, section, file) {
+  if (!cache.has(section)) {
+    cache.set(section, fetch(`${staticDir(section)}/${file}`).then((res) => {
+      if (!res.ok) throw new Error(`GET static ${section} ${file} -> ${res.status}`);
+      return res.json();
+    }));
+  }
+  return cache.get(section);
+}
 
 function qs(params) {
   const s = new URLSearchParams();
@@ -21,28 +38,18 @@ function qs(params) {
   return s.toString();
 }
 
-export async function getFilters() {
-  if (STATIC_DATA) {
-    staticFiltersPromise ??= fetch(`${STATIC_BASE}/filters.json`).then((res) => {
-      if (!res.ok) throw new Error(`GET static filters -> ${res.status}`);
-      return res.json();
-    });
-    return staticFiltersPromise;
-  }
-  const res = await fetch(`${BASE}/filters`);
+export async function getFilters(section = DEFAULT_SECTION) {
+  if (STATIC_DATA) return cachedJson(staticFiltersPromises, section, "filters.json");
+  const res = await fetch(`${BASE}/filters?${qs({ section: section === DEFAULT_SECTION ? null : section })}`);
   if (!res.ok) throw new Error(`GET /filters -> ${res.status}`);
   return res.json();
 }
 
-export async function getWeeks(filters) {
+export async function getWeeks(filters, section = DEFAULT_SECTION) {
   if (STATIC_DATA) {
-    staticCatalogPromise ??= fetch(`${STATIC_BASE}/catalog.json`).then((res) => {
-      if (!res.ok) throw new Error(`GET static catalog -> ${res.status}`);
-      return res.json();
-    });
-    return filterCatalog(await staticCatalogPromise, filters);
+    return filterCatalog(await cachedJson(staticCatalogPromises, section, "catalog.json"), filters);
   }
-  const res = await fetch(`${BASE}/weeks?${qs(filters)}`);
+  const res = await fetch(`${BASE}/weeks?${qs({ ...filters, section: section === DEFAULT_SECTION ? null : section })}`);
   if (!res.ok) throw new Error(`GET /weeks -> ${res.status}`);
   return res.json();
 }

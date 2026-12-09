@@ -1,6 +1,9 @@
 import { translate, translateList } from "./translate.mjs";
 import { tierOf, tierRank } from "./levels.mjs";
-import { groupsOf, groupsPresent, HIDDEN_ACTIVITIES } from "./activities.mjs";
+import {
+  groupsOf, groupsPresent, HIDDEN_ACTIVITIES, NON_WINTER_ACTIVITIES, sectionById,
+} from "./activities.mjs";
+import { FRENCH_REGIONS } from "./categories.mjs";
 import { findUnknownCategories } from "./categories.mjs";
 import { FLIGHT_REFRESH_DAYS, MONTHLY_SEARCH_LIMIT, ARRIVAL_MODES } from "./flights.mjs";
 import { gatewayCaseSql, ORIGIN_GROUPS } from "./airports.mjs";
@@ -93,28 +96,74 @@ const SORTS = {
   soonest: "wl.start_date ASC",
 };
 
-// Every read below goes through this, so a sidelined activity (see
-// HIDDEN_ACTIVITIES) disappears from listings, facet counts, price range,
-// month list and changelog together -- filtering only the listings would
-// leave filter options that match nothing. Written against `code` rather than
-// `activity` so it applies to the week views too, which don't carry the
-// product's activity column.
-const HIDDEN_ACTIVITY_PLACEHOLDERS = HIDDEN_ACTIVITIES.map(() => "?").join(",");
-const notHiddenActivity = (alias) =>
-  `${alias ? `${alias}.` : ""}code NOT IN (SELECT code FROM product WHERE activity IN (${HIDDEN_ACTIVITY_PLACEHOLDERS}))`;
+// Every read below goes through a section scope, so a product outside the
+// page being served -- a sidelined activity (see HIDDEN_ACTIVITIES), or one
+// that belongs to another section (see SECTIONS) -- disappears from
+// listings, facet counts, price range, month list and changelog together;
+// filtering only the listings would leave filter options that match nothing.
+// `code` is written against `code` rather than `activity` so it applies to
+// the week views too, which don't carry the product's activity column.
+//
+// Winter keeps its original shape (everything except an exclusion list), so
+// it is exactly the pre-sections catalogue; other sections are inclusion lists.
+function sectionScope(sectionId) {
+  const section = sectionById(sectionId);
+  const winter = !section.activities;
+  const params = winter ? [...HIDDEN_ACTIVITIES, ...NON_WINTER_ACTIVITIES] : [...section.activities];
+  const placeholders = params.map(() => "?").join(",");
+  const op = winter ? "NOT IN" : "IN";
+  return {
+    section,
+    params,
+    code: (alias) =>
+      `${alias ? `${alias}.` : ""}code ${op} (SELECT code FROM product WHERE activity IN (${placeholders}))`,
+    product: `activity ${op} (${placeholders})`,
+  };
+}
 
-export function getChangelogData(db, { limitDays = 7 } = {}) {
+// Region groups in the resort filter. Winter keeps the order it always had
+// (by first resort name); a section spanning France and abroad lists French
+// regions first, in FRENCH_REGIONS order, then the continents alphabetically.
+function orderRegions(rawRegions, section) {
+  if (!section.activities) return rawRegions;
+  const rank = (region) => {
+    const i = FRENCH_REGIONS.indexOf(region);
+    return i === -1 ? FRENCH_REGIONS.length : i;
+  };
+  return [...rawRegions].sort((a, b) => rank(a) - rank(b) || translate(a).localeCompare(translate(b)));
+}
+
+export function getChangelogData(db, { limitDays = 7, section } = {}) {
+  const scope = sectionScope(section);
+  // run.n_products counts the whole scrape. Winter subtracts the products
+  // other sections own in that run, so its "N products checked" is what it
+  // was before those sections existed; another section counts only its own,
+  // and skips the days before it was scraped at all.
+  const otherSectionsInRun = (counted) => (counted.length === 0 ? "0" :
+    `(SELECT COUNT(*) FROM observation o JOIN product p ON p.code = o.code
+      WHERE o.run_id = r.id AND p.activity IN (${counted.map(() => "?").join(",")}))`);
+  const winter = !scope.section.activities;
+  const counted = winter ? NON_WINTER_ACTIVITIES : scope.section.activities;
+  const productCountSql = winter
+    ? `r.n_products - ${otherSectionsInRun(counted)}`
+    : otherSectionsInRun(counted);
   const scrapeDays = db.prepare(
-    `SELECT date(started_at) AS day, MAX(started_at) AS scraped_at,
-            MAX(n_products) AS product_count
-     FROM run
-     GROUP BY date(started_at)
+    `SELECT date(r.started_at) AS day, MAX(r.started_at) AS scraped_at,
+            MAX(${productCountSql}) AS product_count
+     FROM run r
+     GROUP BY date(r.started_at)
+     ${winter ? "" : "HAVING product_count > 0"}
      ORDER BY day DESC
      LIMIT ?`
-  ).all(limitDays);
+  ).all(...counted, limitDays);
   if (!scrapeDays.length) return [];
 
-  const oldestDay = db.prepare("SELECT MIN(date(started_at)) AS day FROM run").get().day;
+  // The first day a section was scraped is its baseline, not a day of news:
+  // every week on it would otherwise read as a "new listing".
+  const oldestDay = winter
+    ? db.prepare("SELECT MIN(date(started_at)) AS day FROM run").get().day
+    : db.prepare(`SELECT MIN(date(observed_at)) AS day FROM week w WHERE ${scope.code("w")}`)
+      .get(...scope.params).day;
   const wantedDays = new Set(scrapeDays.map((row) => row.day));
   const snapshots = db.prepare(`
     WITH ranked AS (
@@ -125,7 +174,7 @@ export function getChangelogData(db, { limitDays = 7 } = {}) {
                ORDER BY w.observed_at DESC
              ) AS day_rank
       FROM week w
-      WHERE ${notHiddenActivity("w")}
+      WHERE ${scope.code("w")}
     ),
     daily AS (
       SELECT * FROM ranked WHERE day_rank = 1
@@ -147,7 +196,7 @@ export function getChangelogData(db, { limitDays = 7 } = {}) {
     FROM compared c
     JOIN product p ON p.code = c.code
     ORDER BY c.scrape_day DESC, p.title, c.start_date
-  `).all(...HIDDEN_ACTIVITIES);
+  `).all(...scope.params);
 
   const byDay = new Map(scrapeDays.map((row) => [row.day, {
     day: row.day,
@@ -214,26 +263,31 @@ export function getChangelogData(db, { limitDays = 7 } = {}) {
   return [...byDay.values()];
 }
 
-export function getFiltersData(db, { flightsConfigured = false } = {}) {
-  const notHiddenProduct = `activity NOT IN (${HIDDEN_ACTIVITY_PLACEHOLDERS})`;
-  const resortsByRegion = {};
+export function getFiltersData(db, { flightsConfigured = false, section } = {}) {
+  const scope = sectionScope(section);
+  const inSection = scope.product;
+  const resortsByRawRegion = new Map();
   for (const r of db.prepare(
     `SELECT DISTINCT resort, region FROM v_product_current
-     WHERE resort IS NOT NULL AND ${notHiddenProduct} ORDER BY resort`
-  ).all(...HIDDEN_ACTIVITIES)) {
-    const region = translate(r.region);
-    (resortsByRegion[region] ??= []).push(r.resort);
+     WHERE resort IS NOT NULL AND ${inSection} ORDER BY resort`
+  ).all(...scope.params)) {
+    if (!resortsByRawRegion.has(r.region)) resortsByRawRegion.set(r.region, []);
+    resortsByRawRegion.get(r.region).push(r.resort);
+  }
+  const resortsByRegion = {};
+  for (const raw of orderRegions([...resortsByRawRegion.keys()], scope.section)) {
+    (resortsByRegion[translate(raw)] ??= []).push(...resortsByRawRegion.get(raw));
   }
 
   const distinct = (col) =>
     db.prepare(
       `SELECT DISTINCT ${col} v FROM v_product_current
-       WHERE ${col} IS NOT NULL AND ${notHiddenProduct} ORDER BY ${col}`
-    ).all(...HIDDEN_ACTIVITIES).map((r) => r.v);
+       WHERE ${col} IS NOT NULL AND ${inSection} ORDER BY ${col}`
+    ).all(...scope.params).map((r) => r.v);
   const facetRows = db.prepare(
     `SELECT resort, activity, level, instruction_type, age_min, age_max
-     FROM v_week_listing WHERE seats_left > 0 AND ${notHiddenActivity("")}`
-  ).all(...HIDDEN_ACTIVITIES);
+     FROM v_week_listing WHERE seats_left > 0 AND ${scope.code("")}`
+  ).all(...scope.params);
   const tally = (mapper) => {
     const counts = {};
     for (const row of facetRows) {
@@ -264,8 +318,8 @@ export function getFiltersData(db, { flightsConfigured = false } = {}) {
   };
   const priceRangeRow = db.prepare(
     `SELECT MIN(price) min, MAX(price) max FROM v_week_current
-     WHERE seats_left > 0 AND ${notHiddenActivity("")}`
-  ).get(...HIDDEN_ACTIVITIES);
+     WHERE seats_left > 0 AND ${scope.code("")}`
+  ).get(...scope.params);
   const ageGroups = [...new Set(facetRows
     .filter((row) => row.age_min != null && row.age_max != null)
     .map((row) => `${row.age_min}-${row.age_max}`))]
@@ -288,9 +342,9 @@ export function getFiltersData(db, { flightsConfigured = false } = {}) {
     months: db
       .prepare(
         `SELECT DISTINCT substr(start_date,1,7) v FROM v_week_current
-         WHERE seats_left > 0 AND ${notHiddenActivity("")} ORDER BY v`
+         WHERE seats_left > 0 AND ${scope.code("")} ORDER BY v`
       )
-      .all(...HIDDEN_ACTIVITIES)
+      .all(...scope.params)
       .map((r) => r.v),
     lastScrapedAt: db.prepare("SELECT MAX(started_at) v FROM run").get().v,
     flightsConfigured,
@@ -305,7 +359,7 @@ export function getFiltersData(db, { flightsConfigured = false } = {}) {
     flightQuota: {
       serpapi: quotaFor("serpapi"),
     },
-    changelog: getChangelogData(db),
+    changelog: getChangelogData(db, { section: scope.section.id }),
     unknownCategories: findUnknownCategories(db),
   };
 }
@@ -316,8 +370,9 @@ export function getWeeksData(db, q = {}) {
   // sold-out signal and stays hidden.
   // Qualified with the alias: v_week_delta / v_week_new both carry `code` too.
   // Placed first so its bindings line up ahead of every filter appended below.
-  const where = ["seats_left IS NOT NULL", notHiddenActivity("wl")];
-  const params = [...HIDDEN_ACTIVITIES];
+  const scope = sectionScope(q.section);
+  const where = ["seats_left IS NOT NULL", scope.code("wl")];
+  const params = [...scope.params];
 
   const inFilter = (col, val) => {
     if (!val || (Array.isArray(val) && val.length === 0)) return;

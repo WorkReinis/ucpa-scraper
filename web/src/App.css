@@ -77,6 +77,35 @@
   white-space: nowrap;
 }
 
+/* Catalogue sections: one page per section (winter sports, hiking). */
+.section-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: auto;
+  margin-left: 12px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  box-shadow: 0 3px 12px rgba(25, 35, 55, 0.06);
+}
+
+.section-nav-link {
+  padding: 6px 13px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 560;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.section-nav-link:hover { color: var(--text-h); }
+.section-nav-link.active { background: var(--accent); color: #fff; }
+.section-nav-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .changelog-nav-button {
   height: 34px;
   padding: 0 8px 0 11px;
@@ -1640,7 +1669,9 @@
 }
 
 @media (max-width: 720px) {
-  .app-header-row { height: 56px; padding-inline: 14px; }
+  .app-header-row { height: auto; min-height: 56px; flex-wrap: wrap; row-gap: 0; padding: 8px 14px; }
+  .section-nav { order: 3; width: 100%; margin: 4px 0 0; }
+  .section-nav-link { flex: 1; text-align: center; }
   .logo-mark { width: 30px; height: 30px; border-radius: 9px; }
   .brand { gap: 9px; }
   .brand-text { font-size: 15px; }
@@ -1781,4 +1812,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ticket-week-card, .ticket-details, .ticket-detail-column, .ticket-fav.pulse { animation: none !important; transition: none !important; }
+}
+
+/* Hiking cards have three facts (no coaching); keep them on one row in the
+   breakpoints that lay the four ski facts out as a fixed grid. */
+@media (max-width: 860px) {
+  .ticket-facts.ticket-facts-trip { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.7fr); }
+}
+@media (max-width: 350px) {
+  .ticket-facts.ticket-facts-trip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
