@@ -17,6 +17,8 @@
 // exactly what silently emptied the calendar for every product from the
 // 2026-11-22 run onwards -- so only a non-"available" state counts as a
 // legitimate empty calendar, and only when the booking widget is missing.
+// The one other legitimate widget-less page is a product sold offline only
+// ("Séjour non réservable en ligne") -- see isNotBookableOnline() below.
 
 import { writeDiagnostic } from "./diagnostics.mjs";
 
@@ -57,6 +59,23 @@ export function noOffersState(html) {
 export function hasNoOffersState(html) {
   const state = noOffersState(html);
   return state != null && state !== "available";
+}
+
+// Some products are sold by phone/paper form only -- e.g. the "séjour adapté"
+// (adapted, for disabled travellers) packages. Their page carries no booking
+// widget at all, just a banner where the widget would be:
+//   <span class="bold align-bottom">Séjour non réservable en ligne, voir
+//   rubrique &quot;formalités&quot;.</span>
+// (confirmed live 2026-12-09 on /sejour/grand-serre-chevalier/47216-...).
+// Its reserve placeholder still reads "available", so hasNoOffersState()
+// alone doesn't cover it. Match the banner's exact wording -- a generic
+// "réserv" or "contact" match would also hit every page's nav/footer and
+// hide a real layout change.
+const NOT_BOOKABLE_ONLINE_RE = /S[ée]jour non r[ée]servable en ligne\b/i;
+
+/** True when the page explicitly says the product can't be booked online. */
+export function isNotBookableOnline(html) {
+  return NOT_BOOKABLE_ONLINE_RE.test(html.replace(/&eacute;/g, "é"));
 }
 
 const PARIS_DATE = new Intl.DateTimeFormat("en-CA", {
@@ -167,7 +186,10 @@ export async function fetchWeeks(code, productUrl, ua) {
 
   const apiUrl = extractBookingApiUrl(html);
   if (!apiUrl) {
-    if (hasNoOffersState(html)) return { html, weeks: [] };
+    // Legitimate zero-week products: nothing on sale right now, or not sold
+    // online at all. Anything else without a widget is a layout change.
+    if (hasNoOffersState(html)) return { html, weeks: [], bookableOnline: true };
+    if (isNotBookableOnline(html)) return { html, weeks: [], bookableOnline: false };
     writeDiagnostic(`${code}-missing-booking-widget`, html, "html");
     throw new Error(`no booking widget on ${productUrl} -- page layout may have changed`);
   }
@@ -193,5 +215,5 @@ export async function fetchWeeks(code, productUrl, ua) {
     writeDiagnostic(`${code}-empty-booking-response`, body, "json");
     throw new Error(`booking API returned no package-only offers for ${productUrl}`);
   }
-  return { html, weeks };
+  return { html, weeks, bookableOnline: true };
 }

@@ -5,6 +5,7 @@ import {
   repairRegionFromHistory,
 } from "../src/listing.mjs";
 import { productIssues } from "../src/validation.mjs";
+import { parseCard, productCodeFromUrl } from "../src/parse.mjs";
 
 // Shape copied from a real /api/products item, trimmed to the fields the
 // mapping reads.
@@ -91,6 +92,41 @@ test("a product URL separated by a slash still yields its code", () => {
   const row = parseApiItem({ ...item, url: "/sejour/44103/revival-monoski-vacances" });
   assert.equal(row.code, "44103");
   assert.equal(parseApiItem({ ...item, url: "/about/who-we-are" }), null);
+});
+
+test("the product code is the first code-like segment, past any resort folder", () => {
+  // Plain /sejour/{code}-{slug}.
+  assert.equal(productCodeFromUrl("/sejour/sfaargn53-simplon-vacances"), "sfaargn53");
+  assert.equal(
+    productCodeFromUrl("https://www.ucpa.com/sejour/sfaargn53-simplon-vacances?x=1#dates"),
+    "sfaargn53"
+  );
+  // /sejour/{resort}/{code}-{slug}: the first segment is a resort folder, and
+  // reading it as the code recorded this product as "grand".
+  const adapted = "https://www.ucpa.com/sejour/grand-serre-chevalier/47216-sejour-adapte-ski-plein-temps-vacances";
+  assert.equal(productCodeFromUrl(adapted), "47216");
+  assert.equal(parseApiItem({ ...item, url: adapted.replace("https://www.ucpa.com", "") }).code, "47216");
+  assert.equal(parseApiItem({ ...item, url: "/sejour/sfaargn53-simplon-vacances" }).code, "sfaargn53");
+  // /sejour/{code}/{slug} still works: the slug segment carries no code.
+  assert.equal(productCodeFromUrl("/sejour/44103/revival-monoski-vacances"), "44103");
+  // A "/" inside the slug doesn't move the code (both live).
+  assert.equal(productCodeFromUrl("/sejour/12909-biathlon-/ski-alpin-vacances"), "12909");
+  assert.equal(
+    productCodeFromUrl("/sejour/sfavisn09-snowboard-hors-piste-expert-/-splitboard-vacances"),
+    "sfavisn09"
+  );
+  // No code anywhere -> null, never a slug word.
+  assert.equal(productCodeFromUrl("/sejour/grand-serre-chevalier/sejour-adapte"), null);
+  assert.equal(productCodeFromUrl("/activites/semaine/sejour-ski-alpin"), null);
+});
+
+test("listing cards use the same code extraction", () => {
+  const text = "Séjour adapté Ski plein temps 18 - 40 ans France Alpes du Sud Grand Serre Chevalier Ski alpin";
+  assert.equal(
+    parseCard("/sejour/grand-serre-chevalier/47216-sejour-adapte-ski-plein-temps-vacances", text)?.code,
+    "47216"
+  );
+  assert.equal(parseCard("/sejour/sfaargn53-simplon-vacances", text)?.code, "sfaargn53");
 });
 
 test("family stays are out of scope, adult stays are not", () => {

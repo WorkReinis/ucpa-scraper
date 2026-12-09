@@ -234,8 +234,8 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
   const detailFailures = [];
   for (const r of rows) {
     try {
-      const { html, weeks: weekRows } = await fetchWeeks(r.code, r.url, UA);
-      console.log(`  ${r.code}: ${weekRows.length} weeks`);
+      const { html, weeks: weekRows, bookableOnline } = await fetchWeeks(r.code, r.url, UA);
+      console.log(`  ${r.code}: ${weekRows.length} weeks${bookableOnline ? "" : " (not bookable online)"}`);
       weeks.push(...weekRows);
       const parsedDetails = parseDetails(html);
       const issues = detailIssues(parsedDetails);
