@@ -17,14 +17,38 @@ Root cause: both publish paths used `git switch --orphan` +
 snapshot with no history, so there was nothing to `git revert` to and no
 fast-forward check to reject the stale push.
 
-**Fixed as of this note**: `.github/workflows/refresh.yml`'s "Publish
-rolling data branch" step now fetches `origin/data` fresh, commits on top of
-its actual current tip, and pushes normally (**no `--force`**) — a stale
-base is rejected as a non-fast-forward push instead of silently overwriting
-newer history, and `data` now carries real commits `git revert` can undo.
+**Fixed as of this note** (second attempt; see below): the "Restore scraper
+database" step of `.github/workflows/refresh.yml` records the exact
+`origin/data` commit it copied `ucpa.db` from (`DATA_BASE_SHA` in
+`$GITHUB_ENV`). "Publish rolling data branch" commits the run's database on
+top of *that* commit and pushes normally (**no `--force`**). If anything was
+pushed to `data` while the job ran, the remote tip is no longer an ancestor
+of the publish commit, so the push is rejected as non-fast-forward and the
+step fails with a `Data branch not published` error (the job goes red; the
+site deploy and the `ucpa-db-<run id>` artifact backup have already run).
+`data` carries real commits `git revert` can undo.
 `scripts/init-data-branch.ps1` (the one-time bootstrap, and the tool
-actually implicated in the incident) now refuses outright if `data` already
-exists on origin, rather than being reusable as a destructive reseed.
+actually implicated in the incident) refuses outright if `data` already
+exists on origin, and its own push is a plain push too, so it cannot
+overwrite a `data` branch that appears after that check.
+
+**The first version of this fix did not work** (2026-12-09): the publish
+step fetched `origin/data` again at the *end* of the run and committed on
+that fresh tip. Since the commit was always built on the current tip, the
+push always fast-forwarded, whatever `ucpa.db` held, and any commit pushed
+to `data` mid-run had its content silently replaced by the run's copy
+(restored before that commit existed). Refresh run 48334486038 restored
+`data` at 15:28:21Z; a hand-made commit `1b97549` ("Merge mis-coded product
+'grand' into 47216") was pushed at ~15:29Z, and the run's publish then
+overwrote it. **Never "fix" a rejected publish by rebasing onto a freshly
+fetched `origin/data`**: `ucpa.db` is a binary blob, so "on top of the new
+tip" just means "overwrite the new tip".
+
+**When a publish is rejected**: the newer `data` commit is intact. Either
+rerun the workflow (it restores from the new tip and scrapes again), or, if
+this run's scrape must be kept, take its database from the `ucpa-db-<run id>`
+artifact and reconcile it by hand with whatever the newer commit changed,
+following the checks below.
 
 **If you ever do need to publish by hand anyway** (bypassing both of the
 above, e.g. directly via `git push`), check whether the remote is already
