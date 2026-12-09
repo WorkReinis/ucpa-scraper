@@ -167,12 +167,14 @@ run's database is still kept as a workflow artifact.
 `refresh.yml` runs daily at 07:15 Europe/Riga all year. The UCPA catalogue is
 refreshed on every scheduled run; flight requests are made only when the last
 quote for a date pair is eight calendar days old. Its manual menu supports
-catalogue-only, flight-only, both, and a non-publishing dry run. A failed scrape or build never
-replaces the last deployed site or the rolling database. Successful databases
-are also retained as workflow artifacts for 14 days. Flight refreshes have a
-three-hour job allowance; partial provider runs do not block a fresh catalogue
-deployment, but are explicitly marked partial with completed/missing cell
-counts in the Actions summary.
+catalogue-only, flight-only, both, and a non-publishing dry run. A failed scrape
+never replaces the last deployed site or the rolling database. A database that
+passed every check is published to `data` (and retained as a workflow artifact
+for 14 days) even if the site build or Pages deploy then fails; the run goes red
+and its summary says to run **Deploy GitHub Pages** to bring the site up to
+date. Flight refreshes have a three-hour job allowance; partial provider runs
+do not block a fresh catalogue deployment, but are explicitly marked partial
+with completed/missing cell counts in the Actions summary.
 
 ### Import safety
 
