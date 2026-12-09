@@ -18,7 +18,7 @@
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import {
-  open, startRun, upsert, finishRun, upsertWeek, setProductDetails,
+  open, startRun, upsert, finishRun, upsertWeek, markWeeksChecked, setProductDetails,
   markProductDetailsFailure, insertSourceSnapshot, insertScrapeIssue,
 } from "./db.mjs";
 import { fetchActivityProducts } from "./listing.mjs";
@@ -230,6 +230,10 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
   // fetch the week calendar already needs -- see src/details.mjs.
   console.log(`\nfetching week calendars for ${rows.length} products...`);
   const weeks = [];
+  // Products whose calendar fetch succeeded (even with zero weeks) -- only
+  // these get weeks_checked_at advanced, which is what retires weeks UCPA
+  // has withdrawn. A failed fetch leaves the last known calendar listed.
+  const weeksChecked = new Set();
   const details = new Map();
   const detailFailures = [];
   for (const r of rows) {
@@ -237,6 +241,7 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
       const { html, weeks: weekRows, bookableOnline } = await fetchWeeks(r.code, r.url, UA);
       console.log(`  ${r.code}: ${weekRows.length} weeks${bookableOnline ? "" : " (not bookable online)"}`);
       weeks.push(...weekRows);
+      weeksChecked.add(r.code);
       const parsedDetails = parseDetails(html);
       const issues = detailIssues(parsedDetails);
       if (issues.length > 0) {
@@ -285,6 +290,8 @@ export async function runScrape({ dry = false, db, strict = false } = {}) {
   try {
     runId = startRun(_db, SOURCES.join(" | "));
     for (const r of rows) upsert(_db, runId, r);
+    const weeksCheckedAt = new Date().toISOString();
+    for (const code of weeksChecked) markWeeksChecked(_db, code, weeksCheckedAt);
     for (const w of weeks) upsertWeek(_db, w);
     for (const [code, detail] of details) {
       setProductDetails(_db, code, detail.values, detail.issues);

@@ -62,6 +62,11 @@ CREATE TABLE IF NOT EXISTS product (
   details_status       TEXT NOT NULL DEFAULT 'unknown',
   details_checked_at   TEXT,
   details_error        TEXT,
+  -- When this product's week calendar was last fetched *successfully* (a
+  -- legitimately empty calendar counts). Weeks observed before it are ones
+  -- UCPA has since withdrawn; see v_week_current. Not touched when the fetch
+  -- fails, so one bad request never hides a product's last known weeks.
+  weeks_checked_at     TEXT,
   first_seen          TEXT,
   last_seen           TEXT
 );
@@ -274,13 +279,32 @@ WHERE cur.rn = 1 AND cur.price IS NOT prev.price;
 -- appends a new row (that's the whole point, see week's own comment above),
 -- so anything reading "the current calendar" needs the max observed_at per
 -- (code, start_date), not the raw table.
+-- Products still in UCPA's catalogue: listed by the latest catalogue run.
+-- (Strict runs reject partial source failures, so a product missing from the
+-- latest run really was delisted, not skipped.) With no run recorded yet
+-- there is nothing to compare against, so every product counts.
+CREATE VIEW v_product_current AS
+SELECT p.*
+FROM product p
+WHERE p.last_seen >= COALESCE((SELECT MAX(started_at) FROM run), '');
+
+-- Latest observation of every week that is still on sale. A week is retired
+-- (kept in \`week\` for history and the changelog, but no longer listed) when:
+--   * it has already started (start_date today or earlier, UTC), or
+--   * its product was delisted from the catalogue, or
+--   * the product's latest successful calendar fetch no longer included it
+--     (UCPA withdrew the date) -- weeks_checked_at is NULL for products never
+--     fetched under this rule, which keeps their rows as before.
 CREATE VIEW v_week_current AS
 SELECT w.*
 FROM week w
+JOIN v_product_current p ON p.code = w.code
 WHERE w.observed_at = (
-  SELECT MAX(w2.observed_at) FROM week w2
-  WHERE w2.code = w.code AND w2.start_date = w.start_date
-);
+    SELECT MAX(w2.observed_at) FROM week w2
+    WHERE w2.code = w.code AND w2.start_date = w.start_date
+  )
+  AND w.start_date > date('now')
+  AND (p.weeks_checked_at IS NULL OR w.observed_at >= p.weeks_checked_at);
 
 -- Day-scoped, not scrape-scoped: with 2-3 scrapes a day, comparing against
 -- the immediately-previous scrape would badge-then-unbadge within the same
@@ -380,7 +404,7 @@ WHERE f.rowid = (
 );
 `;
 
-const VIEW_NAMES = ["v_current", "v_delta", "v_week_current", "v_week_delta", "v_week_new", "v_week_listing", "v_flight_current"];
+const VIEW_NAMES = ["v_product_current", "v_current", "v_delta", "v_week_current", "v_week_delta", "v_week_new", "v_week_listing", "v_flight_current"];
 
 // One-time migration for DB files created before the departure->week rename
 // (this codebase used to call a week a "departure", which read as a literal
@@ -413,6 +437,9 @@ function migrateLegacyNames(db) {
     }
     if (!cols.includes("details_error")) {
       db.exec("ALTER TABLE product ADD COLUMN details_error TEXT");
+    }
+    if (!cols.includes("weeks_checked_at")) {
+      db.exec("ALTER TABLE product ADD COLUMN weeks_checked_at TEXT");
     }
   }
   if (hasTable("flight_price")) {
@@ -682,6 +709,14 @@ export function setProductDetails(db, code, d, issues = []) {
     issues.length ? issues.join("; ") : null,
     code
   );
+}
+
+/** Mark a product's week calendar as successfully fetched at checkedAt.
+ *  Call with a timestamp taken *before* that fetch's weeks are written, so
+ *  every row of the fresh calendar has observed_at >= checkedAt and every
+ *  row UCPA has since dropped has observed_at < checkedAt. */
+export function markWeeksChecked(db, code, checkedAt) {
+  db.prepare("UPDATE product SET weeks_checked_at=? WHERE code=?").run(checkedAt, code);
 }
 
 /** Record a page/reserve failure without clearing details from an earlier
