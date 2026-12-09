@@ -22,6 +22,7 @@
 
 import { productIssues, wholePrice } from "./validation.mjs";
 import { BARE_DESTINATION_REGIONS, FRENCH_REGIONS, KNOWN_REGIONS } from "./categories.mjs";
+import { productCodeFromUrl } from "./parse.mjs";
 
 const API_BASE = "https://www.ucpa.com/api/products";
 
@@ -83,35 +84,13 @@ export function listingApiUrl({ duration, activity, start = 0 }) {
   return `${API_BASE}?filters=${encodeURIComponent(JSON.stringify(filters))}&start=${start}&workspace=${WORKSPACE}`;
 }
 
-// Most product URLs read /sejour/{code}-{slug}, but a few use a slash instead
-// of the hyphen (/sejour/44103/revival-monoski-vacances), and trips abroad,
-// plus some French centres, put a destination slug first
-// (/sejour/nepal/paaktmm44-..., /sejour/grand-serre-chevalier/47216-...).
-// Reading the first token after /sejour/ turned those into codes like
-// "nepal" -- eleven different Nepal treks collapsing into one product.
-//
-// Slugs can themselves contain slashes ("sfavisn09-...-expert-/-splitboard",
-// "12909-biathlon-/ski-alpin"), so the path can't simply be split and the
-// last part taken. Instead: UCPA codes almost always carry a digit
-// (sfavisn03, 44103, paaktmm44) and destination slugs never do, so a first
-// token with a digit is the code. Only when it has none *and* the next
-// segment leads with a digit-bearing token (or "null") is the first segment a
-// destination slug. Otherwise the first token stands -- some genuine codes
-// lack digits ("matbaskyb"). UCPA's CMS also publishes some pages with a
-// literal "null" where the code goes: those have no code.
-const leadingToken = (segment) => segment?.match(/^([a-z0-9]+)(?:-|$)/i)?.[1]?.toLowerCase() ?? null;
-
-function productCode(url) {
-  const path = url.match(/\/sejour\/([^?#]+)/i)?.[1];
-  if (!path) return null;
-  const [first, second] = path.split("/");
-  let token = leadingToken(first);
-  if (token && !/\d/.test(token)) {
-    const next = leadingToken(second);
-    if (next && (/\d/.test(next) || next === "null")) token = next;
-  }
-  return token && token !== "null" ? token : null;
-}
+// Product URLs come in several shapes (/sejour/{code}-{slug},
+// /sejour/{code}/{slug}, /sejour/{resort}/{code}-{slug}, slugs containing
+// "/"); see productCodeFromUrl in src/parse.mjs. Trips abroad use the
+// resort-folder shape with a country (/sejour/nepal/paaktmm44-...), and
+// UCPA's CMS publishes some pages with a literal "null" for the code --
+// both handled there (no digit, so never taken as the code).
+const productCode = productCodeFromUrl;
 
 /** "Massif Central  - Les Monts du Cantal" -> { region, resort } using the
  *  known French region prefixes; landscape is the API's

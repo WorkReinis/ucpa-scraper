@@ -41,12 +41,42 @@ export function resolveDate(dd, mm, seasonStartYear) {
   return `${year}-${mm}-${dd}`;
 }
 
+// A product code: letters and digits, at least one digit, 4+ chars ("47216",
+// "sfaargn53"). Resort folders ("grand-serre-chevalier") and slug words
+// ("revival") don't start with such a token.
+const CODE_TOKEN_RE = /^(?=[a-z]*\d)[a-z0-9]{4,}$/i;
+
+/**
+ * Product URL -> its UCPA product code, or null.
+ *
+ * Shapes seen live:
+ *   /sejour/sfaargn53-simplon-vacances                    -> sfaargn53
+ *   /sejour/44103/revival-monoski-vacances                -> 44103
+ *   /sejour/grand-serre-chevalier/47216-sejour-adapte-... -> 47216
+ *   /sejour/12909-biathlon-/ski-alpin-vacances            -> 12909
+ * The third carries a resort folder before the code, so "first segment
+ * after /sejour/" recorded it as code "grand". The fourth shows a slug can
+ * itself contain "/", so "last segment" isn't safe either. Instead take the
+ * first segment whose leading token looks like a code (has a digit): a
+ * resort folder is skipped, and a URL that already starts with its code
+ * keeps exactly the code it always had.
+ */
+export function productCodeFromUrl(url) {
+  const path = String(url ?? "").split(/[?#]/)[0];
+  const m = path.match(/\/sejour\/(.+)$/i);
+  if (!m) return null;
+  for (const segment of m[1].split("/")) {
+    const token = segment.split("-")[0];
+    if (CODE_TOKEN_RE.test(token)) return token.toLowerCase();
+  }
+  return null;
+}
+
 export function parseCard(href, rawText, titleOverride = null) {
   const text = rawText.replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
 
-  const codeM = href.match(/\/sejour\/([a-z0-9]+)-/i);
-  if (!codeM) return null;
-  const code = codeM[1].toLowerCase();
+  const code = productCodeFromUrl(href);
+  if (!code) return null;
 
   const ageM = text.match(/(\d{1,2})\s*-\s*(\d{1,2})\s*ans/);
   if (!ageM) return null;
