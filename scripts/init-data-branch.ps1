@@ -12,11 +12,14 @@ if (-not (git remote get-url origin 2>$null)) {
 }
 
 # This script is one-time bootstrap only, for a repository that has never
-# had a data branch. It orphan-force-pushes unconditionally, which is
-# exactly the pattern that once let a stale local ucpa.db silently clobber
-# newer scrapes already published by CI. Refuse to run it again once the
-# branch exists -- from that point on, publishing happens only through the
-# "Refresh UCPA catalogue" workflow's fetch/commit/push (no --force).
+# had a data branch. An orphan snapshot pushed over an existing data branch
+# is exactly the pattern that once let a stale local ucpa.db silently
+# clobber newer scrapes already published by CI. Refuse to run it again once
+# the branch exists -- from that point on, publishing happens only through
+# the "Refresh UCPA catalogue" workflow (commit on the restored data commit,
+# plain push). The push below is also a plain push, not --force: creating a
+# missing branch needs no force, and if data appears between this check and
+# the push, git rejects the unrelated orphan commit as non-fast-forward.
 git ls-remote --exit-code --heads origin data | Out-Null
 if ($LASTEXITCODE -eq 0) {
   throw "The 'data' branch already exists on origin. This script is one-time bootstrap only -- publishing after that point happens through the 'Refresh UCPA catalogue' workflow. If you really need to reseed it deliberately, fetch and reconcile origin/data first, then push (without --force) by hand."
@@ -37,8 +40,8 @@ try {
   if ($copiedHash -ne $databaseHash) { throw "The copied database failed its SHA256 verification." }
   git add -f ucpa.db
   git -c user.name="ucpa-data" -c user.email="ucpa-data@users.noreply.github.com" commit -m "bootstrap scraper database"
-  git push --force origin HEAD:data
-  if ($LASTEXITCODE -ne 0) { throw "Could not push the data branch." }
+  git push origin HEAD:data
+  if ($LASTEXITCODE -ne 0) { throw "Could not push the data branch (if it was rejected, data now exists on origin; do not force it)." }
 } finally {
   Pop-Location -ErrorAction SilentlyContinue
   git worktree remove --force $temp 2>$null

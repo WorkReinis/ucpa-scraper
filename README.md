@@ -156,10 +156,13 @@ One-time setup after creating a public GitHub repository:
    the **Deploy GitHub Pages** workflow once.
 
 After bootstrap, every catalogue refresh commits its `ucpa.db` onto `data`
-on top of a fresh fetch and pushes normally (no `--force`) -- `data` carries
-real history now, not a single force-pushed snapshot, so a bad publish is a
-`git revert` away from being undone, and a stale push can't silently
-overwrite newer data (git rejects it as a non-fast-forward push instead).
+on top of the exact `data` commit it restored at job start, and pushes
+normally (no `--force`) -- `data` carries real history now, not a single
+force-pushed snapshot, so a bad publish is a `git revert` away from being
+undone. If anything was pushed to `data` while the refresh ran, git rejects
+the publish as a non-fast-forward push and the workflow fails with a "Data
+branch not published" error instead of overwriting that newer commit; the
+run's database is still kept as a workflow artifact.
 
 `refresh.yml` runs daily at 07:15 Europe/Riga all year. The UCPA catalogue is
 refreshed on every scheduled run; flight requests are made only when the last
