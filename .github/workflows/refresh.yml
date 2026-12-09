@@ -44,7 +44,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
-      OPERATION: ${{ github.event_name == 'schedule' && 'both' || inputs.operation }}
+      # Flights are paused: scheduled runs refresh the catalogue only and keep
+      # the existing flight quotes. To resume flights, set this back to 'both'
+      # (or run a manual dispatch with operation=flights/both).
+      OPERATION: ${{ github.event_name == 'schedule' && 'catalogue' || inputs.operation }}
       SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
       # Keep the explicit "all" sentinel: the CLI expands it to the active
       # ORIGIN_GROUPS. An `&& '' || ...` expression cannot produce an empty

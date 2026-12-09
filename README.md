@@ -14,19 +14,26 @@ watch prices move over the season, and see it all in a small React app.
 
 The per-date calendar (the thing that actually makes this app useful — exact
 price and real remaining seats for each week, Nov through April) comes from
-one endpoint every product page embeds:
+the booking web component every product page embeds (since UCPA's November
+2026 site update):
 
 ```
-<amp-state id="reserve" src="/api/product/{internal_id}?agency=1-1-1&...">
+<panier-wc-one uuid="product_..." partner="1" allotment="1" sales-type="1">
+  -> GET /panier-reservation/api/product?uuid=...&partner=1&allotment=1&salesType=1
 ```
 
 Plain unauthenticated GET, no cookies. `src/weeks.mjs` fetches the
-product page, regexes out that URL, and fetches it — no per-product DevTools
-work needed, it's fully automatic. The `"Bouhhh... C'est complet !"` text you
-sometimes see server-rendered on a product page is that widget's empty state
-before the fetch fires, not a real sold-out flag; the JSON is authoritative
-(`available_stock` is the live remaining-seats count — UCPA's own "Plus que 2
-places disponibles" warning fires exactly when it hits 2).
+product page, reads those attributes, and fetches `product.offers` — no
+per-product DevTools work needed, it's fully automatic. `availableStock` is
+the live remaining-seats count; the status text ("Complet", "Plus que 2
+places disponibles", "Départ garanti…") is derived from the offer the same
+way UCPA's own widget does it.
+
+The page also still inlines `<amp-state id="reserve">{"noOffersState":"available"}`.
+That is a placeholder, **not** an empty calendar — reading it as "no offers"
+silently recorded zero weeks for every product from 2026-11-22 until
+2026-12-09. Strict scrapes now fail if fewer than 25% of products return any
+dated weeks (`assertWeekCoverage` in `src/validation.mjs`).
 
 Listing pagination (`?page=2`) is inert — it returns page 1 again. The
 listing pages server-render only their first **9** products; "voir plus de

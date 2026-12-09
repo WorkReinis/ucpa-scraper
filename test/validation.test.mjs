@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  assertDetailFailureRate, detailIssues, flightQuoteIssues, productIssues,
+  assertDetailFailureRate, assertWeekCoverage, detailIssues, flightQuoteIssues, productIssues,
   sourceIssues, sourceWarnings, toleratedUnparseableCount, wholePrice,
 } from "../src/validation.mjs";
 import { redactDiagnostic } from "../src/diagnostics.mjs";
@@ -94,4 +94,13 @@ test("diagnostic artifacts redact provider keys and echoed API URLs", () => {
   const redacted = redactDiagnostic(text, [key]);
   assert.equal(redacted.includes(key), false);
   assert.match(redacted, /api_key=\[REDACTED\]/);
+});
+
+test("week coverage guard rejects a catalogue where almost nothing has dated weeks", () => {
+  // The 2026-11 regression: 333 products, 0 weeks, run still "succeeded".
+  assert.throws(() => assertWeekCoverage(0, 333), /week coverage/);
+  assert.throws(() => assertWeekCoverage(50, 333), /week coverage/);
+  assert.equal(assertWeekCoverage(257, 333), 257 / 333);
+  // Too few products to judge (fixtures, dev runs) -- never trips.
+  assert.equal(assertWeekCoverage(0, 5), null);
 });
