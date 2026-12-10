@@ -46,7 +46,7 @@ export default function FilterPanel({
   meta, value, onChange,
   includeFlightCosts, onIncludeFlightCostsChange,
   showFlightToggle = true,
-  // Pages without flight quotes (hiking, cycling) hide "Flying from" and early arrival.
+  // Pages without flight quotes (hiking, cycling) hide "Flying from".
   showFlights = true,
   favOnly, onFavOnlyChange, favCount,
 }) {
@@ -63,8 +63,9 @@ export default function FilterPanel({
       <h2>Filters</h2>
 
       {/* First control on purpose: where you fly from reprices every card,
-          so it's the decision users start with. */}
-      {showFlights && meta.originGroups?.length > 0 && (
+          so it's the decision users start with. With a single origin
+          (Berlin) there is nothing to choose, so it isn't shown. */}
+      {showFlights && meta.originGroups?.length > 1 && (
         <div className="filter-group filter-group-fit-content">
           <div className="filter-group-title filter-group-title-static">Flying from</div>
           <div className="seg-control seg-control-block">
@@ -170,12 +171,6 @@ export default function FilterPanel({
       <div className="filter-panel-switches">
         {showFlightToggle && <Toggle checked={includeFlightCosts} onChange={onIncludeFlightCostsChange}>
           Include flight costs
-        </Toggle>}
-        {/* UCPA's paid Saturday-arrival service: fly out the day before the
-            package starts and ride the whole first Sunday. Swaps every card
-            to the day-early flight quote. */}
-        {showFlights && <Toggle checked={value.earlyArrival} onChange={(checked) => set({ earlyArrival: checked })}>
-          Arrive a day early
         </Toggle>}
         <Toggle checked={favOnly} onChange={onFavOnlyChange}>
           Favorites{favCount > 0 && <span className="switch-count">{favCount}</span>}

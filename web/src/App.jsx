@@ -78,11 +78,10 @@ const DEFAULT_FILTERS = {
   maxPrice: "",
   month: [],
   sort: "price_asc",
-  // Flight-quote selection, not data filters: every row carries all
-  // (origin x arrival mode) quotes, so these never trigger a re-fetch --
-  // deliberately excluded from dataFilterKey below.
-  originGroup: "nl",
-  earlyArrival: false,
+  // Flight-quote selection, not a data filter: every row carries its quotes,
+  // so this never triggers a re-fetch -- deliberately excluded from
+  // dataFilterKey below.
+  originGroup: "de",
 };
 
 const SORTS = [
@@ -92,7 +91,7 @@ const SORTS = [
 ];
 
 // The app's pages, one per catalogue section (src/activities.mjs SECTIONS).
-// Winter is the original page, unchanged: flights, early arrival, coaching.
+// Winter is the original page: flights (always a day early), coaching.
 // Hiking and cycling run on their own dates in France and abroad with no
 // flight quotes, so their pages drop everything flight-related and word
 // their cards for trips, not weeks.
@@ -157,7 +156,6 @@ function hasActiveFilters(filters, favOnly) {
     filters.duration.length > 0 ||
     Boolean(filters.minPrice) ||
     Boolean(filters.maxPrice) ||
-    filters.earlyArrival ||
     favOnly
   );
 }
@@ -264,7 +262,7 @@ function CatalogPage({ page }) {
     setFavOnly(false);
   }
 
-  const resolvedWeeks = weeks.map((row) => resolveFlightQuote(row, filters.originGroup, filters.earlyArrival));
+  const resolvedWeeks = weeks.map((row) => resolveFlightQuote(row, filters.originGroup));
   const sortedWeeks = sortCatalogForDisplay(resolvedWeeks, filters.sort, includeFlightCosts);
   const favFilteredWeeks = filterFavoriteWeeks(sortedWeeks, favorites, favOnly);
   const displayedWeeks = favFilteredWeeks.slice(0, visibleWeeks);
@@ -273,7 +271,7 @@ function CatalogPage({ page }) {
   const showEmpty = !loading && favFilteredWeeks.length === 0;
   const filtersActive = hasActiveFilters(filters, favOnly);
   // Matches the chip count ActiveFilters renders: one per selected value, plus
-  // one each for a set price range, early arrival, and the favorites view.
+  // one each for a set price range and the favorites view.
   const activeFilterCount =
     filters.resort.length +
     filters.activity.length +
@@ -283,13 +281,12 @@ function CatalogPage({ page }) {
     filters.ageGroup.length +
     filters.duration.length +
     (filters.minPrice || filters.maxPrice ? 1 : 0) +
-    (filters.earlyArrival ? 1 : 0) +
     (favOnly ? 1 : 0);
   const refreshSchedule = meta?.refreshSchedule ?? {
     time: "07:15",
     timeZone: "Europe/Riga",
     catalogueDays: 1,
-    flightDays: 8,
+    flightDays: 10,
   };
 
   if (error) return <div className="error">Failed to load: {error}</div>;
@@ -450,7 +447,6 @@ function CatalogPage({ page }) {
               const sharedProps = {
                 d,
                 includeFlightCosts,
-                earlyArrival: filters.earlyArrival,
                 showFlights: page.flights,
                 tripWording: !page.flights,
                 favorited: favorites.includes(weekKey(d)),

@@ -13,12 +13,12 @@ test("monthly flight quota stops at 225 attempts", () => {
   assert.equal(flightPolicy({ monthlyAttempts: 226, recentAttempts: 0, hasFreshQuote: false }), "monthly_quota");
   assert.equal(MONTHLY_SEARCH_LIMIT, 225);
 });
-test("a pair gets at most two attempts per freshness window", () => {
+test("a pair's attempts are capped per freshness window, and fresh quotes need none", () => {
   assert.equal(flightPolicy({ monthlyAttempts: 0, recentAttempts: 1, hasFreshQuote: false }), "search");
   assert.equal(
     flightPolicy({ monthlyAttempts: 0, recentAttempts: MAX_ATTEMPTS_PER_PAIR_WINDOW, hasFreshQuote: false }),
     "recent_attempts"
   );
   assert.equal(flightPolicy({ monthlyAttempts: 0, recentAttempts: 0, hasFreshQuote: true }), "fresh_quote");
-  assert.equal(FLIGHT_REFRESH_DAYS, 8);
+  assert.equal(FLIGHT_REFRESH_DAYS, 10);
 });

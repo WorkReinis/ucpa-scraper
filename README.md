@@ -276,13 +276,21 @@ $env:VITE_STATIC_DATA="1"; npm run build --prefix web
 ### Flight prices
 
 Ticket prices combine the UCPA package with the cheapest viable flight pair
-for the origin selected in the UI — Netherlands (AMS/RTM) or London
-(LHR/LGW/LTN/STN) — to the resort's validated gateway airports. By default
-the flight lands on the package's own start date (Sunday check-in); the
-"Arrive a day early" toggle switches every card to a Saturday flight for
-UCPA's paid early-arrival service, which also means a whole extra riding
-day. Both variants of both origins are quoted on every refresh, so toggling
-in the UI is instant and never re-fetches.
+from Berlin (BER) to the resort's validated gateway airports, plus an
+assumed shuttle cost. Flights always go out the day before the package
+starts (Saturday), for UCPA's paid early-arrival service and a whole extra
+riding day; the Sunday-arrival variant is no longer quoted.
+
+The shuttle figure is an assumption, not a quote: €30 per hour of the
+airport-to-resort transfer time, both ways, rounded to €5
+(`src/airports.mjs` `shuttleCostFor`) — €90 from Geneva or Lyon to the
+Northern Alps, €60 from Toulouse to the Pyrenees. It is added to the total
+and to the price sort, and shown as "+ ~€90 shuttle".
+
+Berlin replaced the Netherlands (AMS/RTM) and London (LHR/LGW/LTN/STN)
+origins in 2026-12, and Grenoble (GNB) was cut from both Alpine gateways at
+the same time: Google Flights lists no Berlin–Grenoble option. Their
+historical quotes remain in `flight_price` but are no longer served.
 
 A third origin, Basel (`ch`, single airport BSL), was retired (2026-07):
 half its stored quotes came back with no viable fare at all, the ones that
@@ -306,7 +314,7 @@ SERPAPI_KEY=your-key-here
 Run `npm run flights` locally for a manual refresh. Hosted refreshes run from
 the scheduled workflow; there are no public scrape or flight buttons.
 
-Each arrival mode fires one genuine round-trip search covering every origin x
+Each date pair fires one genuine round-trip search covering every
 gateway airport at once; the provider prices it as a single bundled fare
 (real round-trip discounts included, often cheaper than two separate
 one-ways on the same route) and the result is stored as `roundtrip`. The
@@ -314,7 +322,7 @@ provider exposes full schedule detail for the outbound leg only — the
 return leg's own departure time is never returned, only the bundled total —
 so the return leg's fit within the shuttle-transfer window is not verified;
 that's an accepted risk, not an oversight. A full season is therefore about
-70 base searches. Each date pair queries only airports serving packages on
+30 base searches, refreshed every 10 days (`FLIGHT_REFRESH_DAYS`). Each date pair queries only airports serving packages on
 those dates. If Google omits one
 origin x resort-gateway cell—or returns candidates but none survive the
 date, stop, and transfer-window filters—one deeper retry searches exactly
@@ -323,7 +331,7 @@ feasibility rules are applied again, then the
 cheapest surviving itinerary is used. Every product sharing that week shares
 the resulting quote.
 
-Searches use the Netherlands Google market, EUR prices, and at most one
+Searches use the German Google market, EUR prices, and at most one
 connection. An outbound is rejected when it departs or arrives after the
 searched calendar day, preventing an overnight itinerary from masquerading
 as a valid same-day or early-arrival flight. Candidate and rejection counts

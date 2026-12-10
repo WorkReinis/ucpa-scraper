@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { tripTotal } from "../staticCatalog";
 import { IconCalendar, IconPin, IconLevel, IconCoaching, IconSeat, IconPlane, IconClock, IconTicket, IconHeart } from "../icons";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -53,7 +54,8 @@ export default function WeekListing({ d, includeFlightCosts = false, compact = f
   const soldOut = d.availability_status === "sold_out" || d.seats_left <= 0;
   const seatsTier = soldOut ? "critical" : d.seats_left <= 2 ? "critical" : d.seats_left <= 5 ? "low" : "ok";
   const hasFlight = Number.isFinite(d.flight_price);
-  const totalPrice = hasFlight ? d.price + d.flight_price : d.price;
+  const hasShuttle = hasFlight && Number.isFinite(d.flight_shuttle_price);
+  const totalPrice = tripTotal(d);
   const googleFlights = googleFlightsUrl(d);
   const flightInfo = [
     { icon: IconCalendar, label: fmtDate(d.flight_depart_date) },
@@ -102,7 +104,7 @@ export default function WeekListing({ d, includeFlightCosts = false, compact = f
                 <div className="price-line">
                   {!includeFlightCosts && pBadge && <s className="was">{fmtPrice(d.price_prev)}</s>}
                   {includeFlightCosts && hasFlight && (
-                    <span className="trip-price-breakdown">{fmtPrice(d.price)} package + {fmtPrice(d.flight_price)} flight</span>
+                    <span className="trip-price-breakdown">{fmtPrice(d.price)} package + {fmtPrice(d.flight_price)} flight{hasShuttle ? ` + ~${fmtPrice(d.flight_shuttle_price)} shuttle` : ""}</span>
                   )}
                   <span className="price">{fmtPrice(includeFlightCosts ? totalPrice : d.price)}</span>
                   {!includeFlightCosts && pBadge && <span className={`chip chip-${pBadge.cls}`} title={pBadge.title}>{pBadge.label}</span>}

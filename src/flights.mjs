@@ -35,7 +35,7 @@ import {
 import { writeDiagnostic } from "./diagnostics.mjs";
 import { wholePrice } from "./validation.mjs";
 import {
-  AIRPORT_CONFIG_KEY, AIRPORT_GATEWAYS, DEST_AIRPORTS, ORIGIN_GROUPS,
+  AIRPORT_CONFIG_KEY, AIRPORT_GATEWAYS, DEFAULT_ORIGIN_GROUP, DEST_AIRPORTS, ORIGIN_GROUPS,
   earliestReturnDepartureFor, gatewayById, gatewayForRegion, latestArrivalFor, originGroupById,
   parseOriginGroupIds,
 } from "./airports.mjs";
@@ -46,13 +46,19 @@ import { MAX_FLIGHT_STOPS } from "./flight-config.mjs";
 import { flightEligibleSql } from "./activities.mjs";
 
 export const MONTHLY_SEARCH_LIMIT = 225; // SerpApi free-tier ceiling
+// Widened 8 -> 10 (2026-12) for Berlin-only quoting: about 30 date pairs on
+// one arrival day is ~30 broad searches a cycle, plus recovery searches
+// nobody has measured for Berlin yet (Toulouse and Turin are the likely
+// ones). Budgeting ~65 a cycle, three cycles a month fit under the cap and
+// four would not. Shorten this once a real Berlin run shows the true count.
+//
 // Widened 6 -> 8 (2026-09): SerpApi's 225 free searches are the entire
 // monthly budget. Measured demand at the 6-day cadence was ~8.6 searches a
 // day (~260-300/month) -- over the cap, which is what left August with 97
 // "run out of searches" failures and no quotes at all. 8 days costs ~25%
 // fewer rotation searches (~195/month) and fits. Deliberately not part of
 // AIRPORT_CONFIG_KEY, so changing it re-quotes nothing.
-export const FLIGHT_REFRESH_DAYS = 8;
+export const FLIGHT_REFRESH_DAYS = 10;
 // Disabled (2026-07): confirmed live that a "no dataset items" failure is
 // transient actor flakiness, not a genuine no-service route -- a bare retry
 // of the exact same cell succeeded immediately. Capping retries at 2 per
@@ -76,13 +82,16 @@ export const THIN_AIRPORT_EMPTY_LIMIT = 2;
 const NO_FLIGHTS_ERROR = /hasn't returned any results/i;
 const DELAY_MS = 1200;  // pacing between searches, same manners as scrape.mjs
 
-// 'standard': fly out on the package's own start_date (Sunday check-in).
-// 'early': fly out the day before (Saturday) for UCPA's early-arrival
-// service -- you get to ride the whole first Sunday. The mode only shifts
-// outbound_date; the return flight stays on the package's own end_date,
-// which also handles the shorter 5/6-day packages for free.
+// 'early': fly out the day before the package starts (Saturday) for UCPA's
+// early-arrival service -- you get to ride the whole first Sunday. The mode
+// only shifts outbound_date; the return flight stays on the package's own
+// end_date, which also handles the shorter 5/6-day packages for free.
+//
+// 'standard' (fly out on the package's own start_date, the Sunday) was
+// dropped (2026-12): the owner always arrives a day early, and quoting both
+// days doubled every refresh. Its stored quotes stay in flight_price; the
+// id survives there and as the arrival_mode column's other value.
 export const ARRIVAL_MODES = [
-  { id: "standard", offsetDays: 0 },
   { id: "early", offsetDays: -1 },
 ];
 
@@ -130,7 +139,7 @@ function calendarDate(value) {
  */
 export function parseFlightResponse(j, {
   outboundDate, returnDate, gateway = "legacy", dests = DEST_AIRPORTS,
-  originGroup = "nl", originAirports = originGroupById("nl").airports,
+  originGroup = DEFAULT_ORIGIN_GROUP, originAirports = originGroupById(originGroup).airports,
   direction = "outbound",
 }) {
   if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("invalid flight response object");
