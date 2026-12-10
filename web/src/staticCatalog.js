@@ -28,21 +28,24 @@ export function filterFavoriteWeeks(rows, favorites, enabled) {
   return rows.filter((row) => wanted.has(`${row.code}-${row.start_date}`));
 }
 
-/** The flight_quotes cell for an origin group + arrival mode. Null when that
- *  combination hasn't been quoted (or found nothing). */
-export function selectFlightQuote(row, originGroup = "nl", earlyArrival = false) {
-  return row.flight_quotes?.[originGroup]?.[earlyArrival ? "early" : "standard"] ?? null;
+/** The flight_quotes cell for an origin group. Null when it hasn't been
+ *  quoted (or found nothing). Flights are always the early-arrival ones: out
+ *  the day before the package starts (src/flights.mjs ARRIVAL_MODES). */
+export function selectFlightQuote(row, originGroup = "de") {
+  return row.flight_quotes?.[originGroup]?.early ?? null;
 }
 
 /** Flatten the selected quote back onto the row as the flight_* fields the
  *  card components read. Selection is pure client-side -- every row already
- *  carries all (origin x arrival mode) quotes nested in flight_quotes, so
- *  toggling origin or early-arrival never re-fetches. */
-export function resolveFlightQuote(row, originGroup = "nl", earlyArrival = false) {
-  const quote = selectFlightQuote(row, originGroup, earlyArrival);
+ *  carries its quotes nested in flight_quotes, so it never re-fetches. */
+export function resolveFlightQuote(row, originGroup = "de") {
+  const quote = selectFlightQuote(row, originGroup);
   return {
     ...row,
     flight_price: quote?.price ?? null,
+    // Assumed airport <-> resort shuttle, both ways (src/airports.mjs
+    // shuttleCostFor). Only ever set alongside a priced flight.
+    flight_shuttle_price: quote?.shuttle_price ?? null,
     flight_price_outbound: quote?.price_outbound ?? null,
     flight_price_return: quote?.price_return ?? null,
     flight_pricing_mode: quote?.pricing_mode ?? null,
@@ -66,8 +69,11 @@ export function resolveFlightQuote(row, originGroup = "nl", earlyArrival = false
   };
 }
 
-function totalPrice(row) {
-  return row.price + (Number.isFinite(row.flight_price) ? row.flight_price : 0);
+/** Package + flight + assumed shuttle: the figure the cards show and the
+ *  price sort uses. Without a flight quote it is the package alone. */
+export function tripTotal(row) {
+  if (!Number.isFinite(row.flight_price)) return row.price;
+  return row.price + row.flight_price + (Number.isFinite(row.flight_shuttle_price) ? row.flight_shuttle_price : 0);
 }
 
 export function isSoldOut(row) {
@@ -77,7 +83,7 @@ export function isSoldOut(row) {
 // Sold-out weeks remain visible evidence, but never outrank a bookable week,
 // regardless of the selected price/date sort.
 export function sortCatalogForDisplay(rows, sort, includeFlightCosts) {
-  const priceOf = includeFlightCosts ? totalPrice : (row) => row.price;
+  const priceOf = includeFlightCosts ? tripTotal : (row) => row.price;
   const direction = sort === "price_desc" ? -1 : 1;
   const byPrice = sort === "price_asc" || sort === "price_desc";
 

@@ -23,8 +23,7 @@ on:
         type: choice
         options:
           - all
-          - nl
-          - uk
+          - de
 permissions:
   contents: write
   pages: write
@@ -37,17 +36,19 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    # A cold flight refresh is ~105 searches; the 14-day return cache reduces
-    # normal fare-only cycles to ~70 before any exact-cell recovery searches.
+    # A flight refresh is one search per date pair (about 30 in mid-season)
+    # plus recovery searches, paced a little over a second apart.
     timeout-minutes: 180
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
-      # Flights are paused: scheduled runs refresh the catalogue only and keep
-      # the existing flight quotes. To resume flights, set this back to 'both'
-      # (or run a manual dispatch with operation=flights/both).
-      OPERATION: ${{ github.event_name == 'schedule' && 'catalogue' || inputs.operation }}
+      # Scheduled runs refresh the catalogue and any flight quote older than
+      # FLIGHT_REFRESH_DAYS (src/flights.mjs). The monthly search cap there
+      # stops a run from overspending; when it is reached the catalogue still
+      # refreshes and the existing quotes stay. To pause flights again, put
+      # 'catalogue' in place of 'both' here.
+      OPERATION: ${{ github.event_name == 'schedule' && 'both' || inputs.operation }}
       SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
       # Keep the explicit "all" sentinel: the CLI expands it to the active
       # ORIGIN_GROUPS. An `&& '' || ...` expression cannot produce an empty
@@ -117,7 +118,7 @@ jobs:
             echo "status=$flight_status" >> "$GITHUB_OUTPUT"
             remaining="$(jq -r '.quotaRemaining // empty' .flight-summary.json)"
             if test -n "$remaining" && test "$remaining" -lt 60; then
-              echo "::error title=SerpApi search budget nearly gone::$remaining searches left this billing month. A rotation batch spends roughly 40; quotes freeze when this reaches zero."
+              echo "::error title=SerpApi search budget nearly gone::$remaining searches left this billing month. A full refresh spends roughly 30 to 65; quotes freeze when this reaches zero."
             fi
           else
             echo "status=failed (no flight summary produced)" >> "$GITHUB_OUTPUT"

@@ -9,13 +9,13 @@ test("SerpApi is the sole configured flight provider", () => {
   assert.deepEqual(configuredProviders({}), []);
 });
 
-test("SerpApi uses the NL market and allows at most one stop", () => {
+test("SerpApi uses the German market and allows at most one stop", () => {
   const options = {
-    originIds: "AMS,RTM", destIds: "GVA,LYS",
+    originIds: "BER", destIds: "GVA,LYS",
     outboundDate: "2026-12-05", returnDate: "2026-12-12", apiKey: "secret",
   };
   const params = buildSerpApiParams(options);
-  assert.equal(params.get("gl"), "nl");
+  assert.equal(params.get("gl"), "de");
   assert.equal(params.get("stops"), "2");
 
   const deep = buildSerpApiParams({ ...options, exhaustive: true });

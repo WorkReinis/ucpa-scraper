@@ -60,16 +60,23 @@ export const AIRPORT_GATEWAYS = [
     // whenever it was the most under-represented airport, never once found
     // it cheaper. Paying for a dedicated recovery search that has never paid
     // off isn't a hedge, it's a standing cost with no observed return.
-    airports: ["GNB", "GVA", "LYS"],
-    transferHours: { GNB: 2.25, GVA: 3.0, LYS: 3.0 },
+    //
+    // GNB was cut (2026-12) when Berlin became the only origin: Grenoble is
+    // a UK ski-charter airport, and Google Flights lists no Berlin-Grenoble
+    // option at all, direct or one-stop, even on a Saturday (checked for
+    // 16-23 Jan 2027; it offers LYS, GVA and MRS instead). Keeping it would
+    // have bought one empty thin-airport retry per date pair.
+    airports: ["GVA", "LYS"],
+    transferHours: { GVA: 3.0, LYS: 3.0 },
     evidence: "https://www.valdisere.com/en/prepare-for-your-stay/how-do-i-get-there/",
   },
   {
     id: "southern-alps",
     region: "Alpes du Sud",
     // Covers Serre Chevalier, Queyras, and the Oisans valley (Deux Alpes).
-    airports: ["GNB", "TRN", "MRS", "GVA", "LYS"],
-    transferHours: { GNB: 2.5, TRN: 3.0, MRS: 3.25, GVA: 4.0, LYS: 4.0 },
+    // GNB was cut here too (2026-12), for the reason given above.
+    airports: ["TRN", "MRS", "GVA", "LYS"],
+    transferHours: { TRN: 3.0, MRS: 3.25, GVA: 4.0, LYS: 4.0 },
     evidence: "https://www.serre-chevalier.com/en/resort/mobility-and-transport/plane",
   },
   {
@@ -111,11 +118,17 @@ export const AIRPORT_GATEWAYS = [
 // legacy-tier row can still surface through v_flight_current indefinitely
 // (that fallback tier doesn't expire), so validation must recognize "ch" as
 // retired rather than flag it forever -- see RETIRED_ORIGIN_GROUP_IDS below.
+//
+// Berlin replaced both remaining origins (2026-12). The owner only needs
+// Berlin fares, and one origin on one arrival day is what lets a whole
+// refresh fit SerpApi's free monthly allowance. Berlin has a single
+// commercial airport (Tegel closed in 2020, Schoenefeld became part of BER).
+// "nl" (AMS, RTM) and "uk" (LHR, LGW, LTN, STN) are retired like "ch" was:
+// their stored quotes stay in flight_price, nothing new is fetched.
 export const ORIGIN_GROUPS = [
-  { id: "nl", label: "Netherlands", airports: ["AMS", "RTM"] },
-  { id: "uk", label: "London", airports: ["LHR", "LGW", "LTN", "STN"] },
+  { id: "de", label: "Berlin", airports: ["BER"] },
 ];
-export const DEFAULT_ORIGIN_GROUP = "nl";
+export const DEFAULT_ORIGIN_GROUP = "de";
 
 const BY_REGION = new Map(AIRPORT_GATEWAYS.map((gateway) => [gateway.region, gateway]));
 const BY_ID = new Map(AIRPORT_GATEWAYS.map((gateway) => [gateway.id, gateway]));
@@ -142,7 +155,11 @@ export const RETIRED_GATEWAY_IDS = {
 // stored quote against one of these ids as expected historical data, not an
 // "unknown origin group" failure -- otherwise every CI run fails forever on
 // old rows we deliberately chose to keep rather than delete.
-export const RETIRED_ORIGIN_GROUP_IDS = new Set(["ch"]); // Basel, single airport BSL
+export const RETIRED_ORIGIN_GROUP_IDS = new Set([
+  "ch", // Basel, single airport BSL (2026-07)
+  "nl", // Netherlands, AMS + RTM (2026-12)
+  "uk", // London, LHR + LGW + LTN + STN (2026-12)
+]);
 
 export const DEST_AIRPORTS = [...new Set(AIRPORT_GATEWAYS.flatMap((gateway) => gateway.airports))];
 export const ORIGIN_AIRPORTS = ORIGIN_GROUPS.flatMap((group) => group.airports);
@@ -170,6 +187,21 @@ function windowFor(gatewayId, airportId) {
   const override = gateway.overrides?.[airportId];
   if (override) return override;
   return TRANSFER_BANDS.find((band) => hours <= band.maxHours);
+}
+
+// Assumed cost of the airport <-> resort shuttle, both ways, per person. No
+// shuttle is priced or linked anywhere: this is one rate applied to the
+// transfer duration already recorded above, rounded to the nearest 5 euros,
+// so a longer ride costs more and adding an airport still means one number.
+// The rate is the owner-approved assumption (2026-12), not a quoted fare.
+export const SHUTTLE_EUR_PER_TRANSFER_HOUR = 30;
+
+/** Assumed round-trip shuttle cost in euros, or null for an airport this
+ *  gateway no longer lists (an old quote into a since-cut airport). */
+export function shuttleCostFor(gatewayId, airportId) {
+  const hours = gatewayById(gatewayId)?.transferHours?.[airportId];
+  if (hours == null) return null;
+  return Math.round((hours * SHUTTLE_EUR_PER_TRANSFER_HOUR) / 5) * 5;
 }
 
 /** Latest viable landing time ("HH:MM") for a flight into this gateway. */

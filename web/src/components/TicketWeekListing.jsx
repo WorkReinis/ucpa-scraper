@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { IconHeart, IconPlane, IconPeak } from "../icons";
 import ActivityArtwork from "./ActivityArtwork";
+import { tripTotal } from "../staticCatalog";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -84,7 +85,7 @@ function barcodeCode(d) {
 // same-date ski quote happens to join onto a trek; tripWording swaps the
 // week-and-coaching vocabulary of ski packages for trip wording.
 export default function TicketWeekListing({
-  d, includeFlightCosts = false, earlyArrival = false, favorited = false, onToggleFavorite,
+  d, includeFlightCosts = false, favorited = false, onToggleFavorite,
   showFlights = true, tripWording = false,
 }) {
   const [open, setOpen] = useState(false);
@@ -100,7 +101,9 @@ export default function TicketWeekListing({
     ? "No flight fits the transfer window"
     : "Flight price unavailable";
   const soldOut = Number(d.seats_left) <= 0;
-  const totalPrice = d.price + (hasFlight ? d.flight_price : 0);
+  // Package + flight + the assumed shuttle (src/airports.mjs shuttleCostFor).
+  const hasShuttle = hasFlight && Number.isFinite(d.flight_shuttle_price);
+  const totalPrice = tripTotal(d);
   const seatsTier = soldOut ? "sold-out" : d.seats_left <= 2 ? "critical" : d.seats_left <= 5 ? "low" : "ok";
   const googleFlights = showFlights ? googleFlightsUrl(d) : null;
   const compactFlightLine = [
@@ -161,7 +164,7 @@ export default function TicketWeekListing({
           <div className={`ticket-facts${tripWording ? " ticket-facts-trip" : ""}`}>
             <div><span className="ticket-label">Level</span><span className="ticket-value">{levelTier(d.level)}</span></div>
             {!tripWording && <div><span className="ticket-label">Coaching</span><span className="ticket-value">{coachingLabel(d.instruction_type)}</span></div>}
-            <div><span className="ticket-label">{tripWording ? "Duration" : "Stay"}</span><span className="ticket-value">{d.days}d / {d.nights}n{includeFlightCosts && hasFlight && earlyArrival ? " (+1)" : ""}</span></div>
+            <div><span className="ticket-label">{tripWording ? "Duration" : "Stay"}</span><span className="ticket-value">{d.days}d / {d.nights}n{includeFlightCosts && hasFlight ? " (+1)" : ""}</span></div>
             <div><span className="ticket-label">Age</span><span className="ticket-value">{d.age_min}–{d.age_max}</span></div>
           </div>
         </div>
@@ -174,7 +177,7 @@ export default function TicketWeekListing({
               <span className="ticket-price">{fmtPrice(includeFlightCosts ? totalPrice : d.price)}</span>
               {!includeFlightCosts && d.price_prev != null && d.delta_eur !== 0 && <span className="ticket-was">{fmtPrice(d.price_prev)}</span>}
             </div>
-            {includeFlightCosts && hasFlight && <div className="ticket-price-breakdown">{fmtPrice(d.price)} package + {fmtPrice(d.flight_price)} flight</div>}
+            {includeFlightCosts && hasFlight && <div className="ticket-price-breakdown">{fmtPrice(d.price)} package + {fmtPrice(d.flight_price)} flight{hasShuttle ? ` + ~${fmtPrice(d.flight_shuttle_price)} shuttle` : ""}</div>}
             {includeFlightCosts && !hasFlight && <div className="ticket-price-breakdown">{flightUnavailableCopy}</div>}
           </div>
           <div className="ticket-seat-block">

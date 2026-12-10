@@ -7,7 +7,7 @@ import { DURATION_BANDS, durationBandOf, parseDurationBand } from "./durations.m
 import { FRENCH_REGIONS } from "./categories.mjs";
 import { findUnknownCategories } from "./categories.mjs";
 import { FLIGHT_REFRESH_DAYS, MONTHLY_SEARCH_LIMIT, ARRIVAL_MODES } from "./flights.mjs";
-import { gatewayCaseSql, ORIGIN_GROUPS } from "./airports.mjs";
+import { gatewayCaseSql, ORIGIN_GROUPS, shuttleCostFor } from "./airports.mjs";
 
 // One LEFT JOIN per (origin group x arrival mode) cell; every row carries
 // all six quotes nested under flight_quotes, and picking one is a pure
@@ -53,6 +53,9 @@ function pickFlightQuote(row, alias) {
   for (const field of FLIGHT_QUOTE_FIELDS) quote[field] = row[`${alias}_${field}`];
   quote.outbound_segments = JSON.parse(quote.outbound_segments || "[]");
   quote.return_segments = JSON.parse(quote.return_segments || "[]");
+  // Assumed, not fetched (see shuttleCostFor): only a priced flight has a
+  // landing airport to take a shuttle from.
+  quote.shuttle_price = quote.price == null ? null : shuttleCostFor(quote.gateway, quote.arr_airport);
   return quote;
 }
 

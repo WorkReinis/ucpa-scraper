@@ -39,26 +39,38 @@ function fixtureDb() {
   return db;
 }
 
-test("refresh recovers an origin market omitted by the broad flight matrix", async () => {
+// A second gateway (pyrenees: TLS) on the same dates, so one date pair has two
+// (origin group x gateway) cells and the per-cell isolation can be observed.
+function addPyreneesWeek(db) {
+  db.prepare(
+    `INSERT INTO product (code, resort, region, first_seen, last_seen)
+     VALUES ('fixture-pyr', 'Saint-Lary Soulan', 'Pyrénées', datetime('now'), datetime('now'))`
+  ).run();
+  db.prepare(
+    `INSERT INTO week
+       (code, start_date, end_date, price, status, seats_left, booked, observed_at)
+     VALUES ('fixture-pyr', ?, ?, 700, 'Available', 5, 0, datetime('now'))`
+  ).run(daysFromNow(60), daysFromNow(66));
+}
+
+const serpApiRaw = (best_flights) => ({
+  provider: "serpapi",
+  secrets: [],
+  raw: { search_parameters: { engine: "google_flights" }, best_flights, other_flights: [] },
+});
+
+test("refresh recovers a cell the broad flight search omitted entirely", async () => {
   const db = fixtureDb();
   const endDate = daysFromNow(66);
 
   const calls = [];
-  const searchProvider = async ({ originIds, destIds, outboundDate, returnDate }) => {
-    calls.push({ originIds, destIds, outboundDate, returnDate });
-    const isUkOnly = originIds === "LHR,LGW,LTN,STN";
-    const flights = isUkOnly
-      ? [itinerary("LTN", "LYS", 130, outboundDate, "07:15", "08:50")]
-      : [itinerary("AMS", "LYS", 170, outboundDate, "07:00", "08:35")];
-    return {
-      provider: "serpapi",
-      secrets: [],
-      raw: {
-        search_parameters: { engine: "google_flights" },
-        best_flights: flights,
-        other_flights: [],
-      },
-    };
+  const searchProvider = async ({ originIds, destIds, outboundDate, returnDate, exhaustive }) => {
+    calls.push({ originIds, destIds, outboundDate, returnDate, exhaustive });
+    // The broad search comes back with flights, but none from Berlin; only
+    // the deeper retry for exactly this cell finds one.
+    return serpApiRaw([exhaustive
+      ? itinerary("BER", "LYS", 130, outboundDate, "07:15", "08:50")
+      : itinerary("AMS", "LYS", 170, outboundDate, "07:00", "08:35")]);
   };
 
   const summary = await runFlightRefresh({
@@ -66,7 +78,7 @@ test("refresh recovers an origin market omitted by the broad flight matrix", asy
     providerNames: ["serpapi"],
     searchProvider,
     delay: async () => {},
-    // This test is about uk-market recovery, not the separate
+    // This test is about whole-cell recovery, not the separate
     // thinnest-gateway-airport pass -- the fixture's mock only ever routes
     // through LYS, which would otherwise trip that unrelated check too.
     checkThinAirports: false,
@@ -75,34 +87,38 @@ test("refresh recovers an origin market omitted by the broad flight matrix", asy
   assert.equal(summary.failed, 0);
   assert.equal(summary.status, "success");
   assert.equal(summary.complete, true);
-  assert.equal(summary.modesDue, 2);
-  assert.equal(summary.modesCompleted, 2);
-  // 2 origin groups (nl, uk) x 1 gateway x 2 arrival modes.
-  assert.equal(summary.cellsDue, 4);
-  assert.equal(summary.cellsStored, 4);
+  assert.deepEqual(summary.originGroups, ["de"]);
+  assert.equal(summary.modesDue, 1);
+  assert.equal(summary.modesCompleted, 1);
+  // 1 origin group (de) x 1 gateway x 1 arrival mode (early).
+  assert.equal(summary.cellsDue, 1);
+  assert.equal(summary.cellsStored, 1);
   assert.equal(summary.cellsMissing, 0);
-  // One narrow uk retry per arrival mode -- no separate return leg to
-  // recover any more, so half as many recoveries as the old two-search model.
-  assert.equal(summary.recoverySearches, 2);
-  assert.equal(calls.length, 4);
-  assert.equal(calls.filter((call) => call.originIds === "LHR,LGW,LTN,STN").length, 2);
+  // One broad search, then one narrow retry for the omitted cell.
+  assert.equal(summary.broadSearches, 1);
+  assert.equal(summary.targetedRetries, 1);
+  assert.equal(summary.recoverySearches, 1);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map((call) => call.exhaustive), [false, true]);
+  assert.ok(calls.every((call) => call.originIds === "BER" && call.destIds === "GVA,LYS"));
   assert.ok(calls.every((call) => !call.originIds.includes("TLS") && !call.destIds.includes("TLS")));
-  assert.ok(calls.filter((call) => call.originIds === "LHR,LGW,LTN,STN")
-    .every((call) => call.destIds === "GNB,GVA,LYS"));
-  // Every search is a genuine round trip now -- returnDate always the
-  // package's end date, never omitted.
+  // Early arrival only: out the day before the package starts.
+  assert.ok(calls.every((call) => call.outboundDate === daysFromNow(59)));
+  // Every search is a genuine round trip -- returnDate always the package's
+  // end date, never omitted.
   assert.ok(calls.every((call) => call.returnDate === endDate));
 
   const rows = db.prepare(
     `SELECT origin_group, arrival_mode, price, price_outbound, price_return, pricing_mode, config_key
      FROM v_flight_current ORDER BY origin_group, arrival_mode`
   ).all();
-  assert.equal(rows.length, 4);
-  assert.deepEqual(rows.filter((row) => row.origin_group === "nl").map((row) => row.price), [170, 170]);
-  assert.deepEqual(rows.filter((row) => row.origin_group === "uk").map((row) => row.price), [130, 130]);
-  assert.ok(rows.every((row) => row.pricing_mode === "roundtrip"));
-  assert.ok(rows.every((row) => row.price_outbound == null && row.price_return == null));
-  assert.ok(rows.every((row) => row.config_key === AIRPORT_CONFIG_KEY));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].origin_group, "de");
+  assert.equal(rows[0].arrival_mode, "early");
+  assert.equal(rows[0].price, 130);
+  assert.equal(rows[0].pricing_mode, "roundtrip");
+  assert.ok(rows[0].price_outbound == null && rows[0].price_return == null);
+  assert.equal(rows[0].config_key, AIRPORT_CONFIG_KEY);
   const freshSummary = await runFlightRefresh({
     db,
     providerNames: ["serpapi"],
@@ -115,26 +131,20 @@ test("refresh recovers an origin market omitted by the broad flight matrix", asy
   db.close();
 });
 test("one cell's failed recovery search doesn't cost every other cell in the same leg", async () => {
-  // uk is entirely absent from the broad response and its own recovery
-  // search always fails -- nl is fully healthy throughout. recoverMissingCoverage()
+  // Two gateways share one date pair. The pyrenees cell is entirely absent
+  // from the broad response and its own recovery search always fails -- the
+  // northern-alps cell is fully healthy throughout. recoverMissingCoverage()
   // used to re-throw on any single cell's retry failure, which unwound the
-  // whole function before `return covered`, discarding nl's already-good
-  // prices along with uk's. Fixed to catch per cell: only uk ends up
-  // unresolved, nl still gets stored.
+  // whole function before `return covered`, discarding the healthy cell's
+  // already-good price along with the failed one's. Fixed to catch per cell:
+  // only pyrenees ends up unresolved, northern-alps still gets stored.
   const db = fixtureDb();
+  addPyreneesWeek(db);
   let calls = 0;
-  const searchProvider = async ({ originIds, destIds, outboundDate }) => {
+  const searchProvider = async ({ destIds, outboundDate }) => {
     calls++;
-    if (originIds === "LHR,LGW,LTN,STN") throw new Error("fixture provider failure");
-    return {
-      provider: "serpapi",
-      secrets: [],
-      raw: {
-        search_parameters: { engine: "google_flights" },
-        best_flights: [itinerary("AMS", "LYS", 170, outboundDate, "07:00", "08:35")],
-        other_flights: [],
-      },
-    };
+    if (destIds === "TLS") throw new Error("fixture provider failure");
+    return serpApiRaw([itinerary("BER", "LYS", 170, outboundDate, "07:00", "08:35")]);
   };
 
   const summary = await runFlightRefresh({
@@ -144,78 +154,77 @@ test("one cell's failed recovery search doesn't cost every other cell in the sam
     delay: async () => {},
     // About leg-level failure isolation, not the separate
     // thinnest-gateway-airport pass -- this fixture's LYS-only mock would
-    // otherwise also trip that unrelated check for GNB/GVA.
+    // otherwise also trip that unrelated check for GVA.
     checkThinAirports: false,
   });
 
-  // 2 broad round-trip searches (standard, early) + one uk-only retry per
-  // mode, each of which fails and is isolated to uk's own cell rather
-  // than aborting anything else.
-  assert.equal(calls, 4);
-  assert.equal(summary.failed, 2);
+  // 1 broad round-trip search (early) + one pyrenees-only retry, which fails
+  // and is isolated to pyrenees' own cell rather than aborting anything else.
+  assert.equal(calls, 2);
+  assert.equal(summary.failed, 1);
   assert.equal(summary.status, "partial");
   assert.equal(summary.complete, false); // failed > 0 keeps this honest, even though every cell got attempted
-  assert.equal(summary.modesDue, 2);
-  assert.equal(summary.modesCompleted, 2); // neither leg aborted -- both ran to completion
-  assert.equal(summary.cellsDue, 4);
-  assert.equal(summary.cellsStored, 4); // every cell got a row, priced or not
-  assert.equal(summary.cellsUnpriced, 2); // exactly uk's two modes
+  assert.equal(summary.modesDue, 1);
+  assert.equal(summary.modesCompleted, 1); // the leg wasn't aborted -- it ran to completion
+  assert.equal(summary.cellsDue, 2);
+  assert.equal(summary.cellsStored, 2); // every cell got a row, priced or not
+  assert.equal(summary.cellsUnpriced, 1); // exactly the pyrenees cell
   assert.equal(summary.cellsMissing, 0); // nothing was ever abandoned outright
   assert.ok(summary.errors.every((error) => /fixture provider failure/.test(error)));
 
   const rows = db.prepare(
-    "SELECT origin_group, price FROM v_flight_current ORDER BY origin_group, arrival_mode"
+    "SELECT gateway, price FROM v_flight_current ORDER BY gateway"
   ).all();
-  assert.deepEqual(rows.filter((row) => row.origin_group === "nl").map((row) => row.price), [170, 170]);
-  assert.deepEqual(rows.filter((row) => row.origin_group === "uk").map((row) => row.price), [null, null]);
+  assert.deepEqual(rows.map((row) => [row.gateway, row.price]), [["northern-alps", 170], ["pyrenees", null]]);
   db.close();
 });
 
-test("refresh can target uk without re-querying other origin markets", async () => {
+test("refresh can target the Berlin origin explicitly, and rejects an unknown or retired origin id", async () => {
   const db = fixtureDb();
   const calls = [];
   const searchProvider = async ({ originIds, destIds, outboundDate, returnDate }) => {
     calls.push({ originIds, destIds, outboundDate, returnDate });
-    return {
-      provider: "serpapi",
-      secrets: [],
-      raw: {
-        search_parameters: { engine: "google_flights" },
-        best_flights: [itinerary("LTN", "LYS", 240, outboundDate, "07:30", "09:05")],
-        other_flights: [],
-      },
-    };
+    return serpApiRaw([itinerary("BER", "LYS", 240, outboundDate, "07:30", "09:05")]);
   };
+
+  // Retired origins (nl, uk) and an unknown id are refused before any search
+  // is made, rather than quietly searching nothing or the wrong market.
+  for (const id of ["uk", "nl", "nope"]) {
+    await assert.rejects(
+      runFlightRefresh({
+        db, providerNames: ["serpapi"], originGroupIds: [id], searchProvider, delay: async () => {},
+      }),
+      new RegExp(`unknown flight origin group: ${id}`)
+    );
+  }
+  assert.equal(calls.length, 0);
 
   const summary = await runFlightRefresh({
     db,
     providerNames: ["serpapi"],
-    originGroupIds: ["uk"],
+    originGroupIds: ["de"],
     searchProvider,
     delay: async () => {},
-    // About uk-only targeting, not the thinnest-gateway-airport pass -- this
+    // About origin targeting, not the thinnest-gateway-airport pass -- this
     // fixture's minimal one-itinerary mock would otherwise trip it too.
     checkThinAirports: false,
   });
 
   assert.equal(summary.complete, true);
-  assert.deepEqual(summary.originGroups, ["uk"]);
-  assert.equal(summary.cellsDue, 2);
-  assert.equal(summary.cellsStored, 2);
-  // One round-trip search per arrival mode -- restricting to uk alone means
-  // the broad matrix search already only spans uk's airports, so no
-  // separate narrow retry is needed.
-  assert.equal(calls.length, 2);
-  assert.equal(summary.broadSearches, 2);
+  assert.deepEqual(summary.originGroups, ["de"]);
+  assert.equal(summary.cellsDue, 1);
+  assert.equal(summary.cellsStored, 1);
+  // One round-trip search for the one arrival mode; the broad search already
+  // covers the cell, so no narrow retry is needed.
+  assert.equal(calls.length, 1);
+  assert.equal(summary.broadSearches, 1);
   assert.equal(summary.targetedRetries, 0);
-  assert.ok(calls.every((call) => call.originIds === "LHR,LGW,LTN,STN"));
-  assert.ok(calls.every((call) => !call.originIds.includes("AMS") && !call.destIds.includes("AMS")));
+  assert.ok(calls.every((call) => call.originIds === "BER"));
   assert.ok(calls.every((call) => !call.originIds.includes("TLS") && !call.destIds.includes("TLS")));
   const rows = db.prepare(
     "SELECT origin_group, arrival_mode, price FROM v_flight_current ORDER BY arrival_mode"
   ).all();
-  assert.deepEqual(rows.map((row) => row.origin_group), ["uk", "uk"]);
-  assert.deepEqual(rows.map((row) => row.price), [240, 240]);
+  assert.deepEqual(rows.map((row) => [row.origin_group, row.arrival_mode, row.price]), [["de", "early", 240]]);
   db.close();
 });
 
@@ -224,24 +233,15 @@ test("refresh retries a deeper exact route when broad flights all miss the windo
   const calls = [];
   const searchProvider = async ({ originIds, outboundDate, exhaustive }) => {
     calls.push({ originIds, outboundDate, exhaustive });
-    const flight = exhaustive
-      ? itinerary("AMS", "LYS", 170, outboundDate, "07:00", "08:35")
-      : itinerary("AMS", "LYS", 260, outboundDate, "20:30", "22:05");
-    return {
-      provider: "serpapi",
-      secrets: [],
-      raw: {
-        search_parameters: { engine: "google_flights" },
-        best_flights: [flight],
-        other_flights: [],
-      },
-    };
+    return serpApiRaw([exhaustive
+      ? itinerary("BER", "LYS", 170, outboundDate, "07:00", "08:35")
+      : itinerary("BER", "LYS", 260, outboundDate, "20:30", "22:05")]);
   };
 
   const summary = await runFlightRefresh({
     db,
     providerNames: ["serpapi"],
-    originGroupIds: ["nl"],
+    originGroupIds: ["de"],
     searchProvider,
     delay: async () => {},
     // About the deep-window targeted retry, not the separate
@@ -251,73 +251,68 @@ test("refresh retries a deeper exact route when broad flights all miss the windo
   });
 
   assert.equal(summary.complete, true);
-  assert.equal(summary.broadSearches, 2);
-  assert.equal(summary.targetedRetries, 2);
-  assert.equal(summary.recoverySearches, 2);
-  assert.equal(calls.filter((call) => call.exhaustive).length, 2);
-  assert.equal(calls.filter((call) => !call.exhaustive).length, 2);
+  assert.equal(summary.broadSearches, 1);
+  assert.equal(summary.targetedRetries, 1);
+  assert.equal(summary.recoverySearches, 1);
+  assert.equal(calls.filter((call) => call.exhaustive).length, 1);
+  assert.equal(calls.filter((call) => !call.exhaustive).length, 1);
   const rows = db.prepare(
     "SELECT price, price_outbound, price_return, pricing_mode FROM v_flight_current ORDER BY arrival_mode"
   ).all();
-  assert.deepEqual(rows.map((row) => row.price), [170, 170]);
+  assert.deepEqual(rows.map((row) => row.price), [170]);
   assert.ok(rows.every((row) => row.price_outbound == null && row.price_return == null));
   assert.ok(rows.every((row) => row.pricing_mode === "roundtrip"));
   db.close();
 });
 
 test("a thin gateway airport recovers a real, cheaper fare the broad search dropped", async () => {
-  // Mirrors the real 2026-07 measurement for Val d'Isere's gateway
-  // (northern-alps: GNB, GVA, LYS): a broad multi-airport search comes back
-  // GVA-dominant, with GNB entirely absent even though a real, cheaper
-  // Grenoble fare exists -- confirmed live via an isolated single-airport
-  // search that removed GVA/LYS from competition.
+  // Mirrors the shape of the real 2026-07 measurement for Val d'Isere's
+  // gateway (northern-alps: GVA, LYS): a broad multi-airport search comes back
+  // dominated by one airport (LYS here), with the other (GVA) entirely absent
+  // even though a real, cheaper fare exists -- confirmed live via an isolated
+  // single-airport search that removed the dominant airport from competition.
   const db = fixtureDb();
   const calls = [];
-  const serpApiRaw = (best_flights) => ({
-    provider: "serpapi",
-    secrets: [],
-    raw: { search_parameters: { engine: "google_flights" }, best_flights, other_flights: [] },
-  });
   const searchProvider = async ({ originIds, destIds, outboundDate }) => {
     calls.push({ originIds, destIds, outboundDate });
-    // The narrow single-airport retry this test is about: GNB, isolated.
-    if (destIds === "GNB") {
-      return serpApiRaw([itinerary("AMS", "GNB", 230, outboundDate, "07:00", "08:35")]);
+    // The narrow single-airport retry this test is about: GVA, isolated.
+    if (destIds === "GVA") {
+      return serpApiRaw([itinerary("BER", "GVA", 230, outboundDate, "07:00", "08:35")]);
     }
-    // Broad round-trip search: GVA-dominant, GNB entirely absent.
+    // Broad round-trip search: LYS-dominant, GVA entirely absent.
     return serpApiRaw([
-      itinerary("AMS", "GVA", 280, outboundDate, "08:00", "09:35"),
-      itinerary("AMS", "GVA", 290, outboundDate, "10:00", "11:35"),
-      itinerary("AMS", "LYS", 300, outboundDate, "09:00", "10:35"),
+      itinerary("BER", "LYS", 280, outboundDate, "08:00", "09:35"),
+      itinerary("BER", "LYS", 290, outboundDate, "10:00", "11:35"),
+      itinerary("BER", "LYS", 300, outboundDate, "09:00", "10:35"),
     ]);
   };
 
   const summary = await runFlightRefresh({
-    db, providerNames: ["serpapi"], originGroupIds: ["nl"], searchProvider, delay: async () => {},
+    db, providerNames: ["serpapi"], originGroupIds: ["de"], searchProvider, delay: async () => {},
   });
 
   assert.equal(summary.complete, true);
-  // One narrow GNB retry per arrival mode (standard + early).
-  const narrowCalls = calls.filter((call) => call.destIds === "GNB");
-  assert.equal(narrowCalls.length, 2);
-  assert.equal(summary.recoverySearches, 2);
+  // One narrow GVA retry for the one arrival mode (early).
+  const narrowCalls = calls.filter((call) => call.destIds === "GVA");
+  assert.equal(narrowCalls.length, 1);
+  assert.equal(summary.recoverySearches, 1);
 
   const rows = db.prepare(
     "SELECT price, dep_airport, arr_airport, price_outbound, price_return, pricing_mode FROM v_flight_current ORDER BY arrival_mode"
   ).all();
-  assert.equal(rows.length, 2);
-  // 230 (recovered GNB round trip), not 280+ from the GVA-dominant broad
+  assert.equal(rows.length, 1);
+  // 230 (recovered GVA round trip), not 280+ from the LYS-dominant broad
   // response the thin-airport pass corrected.
   assert.ok(rows.every((row) => row.price === 230));
-  assert.ok(rows.every((row) => row.dep_airport === "AMS" && row.arr_airport === "GNB"));
+  assert.ok(rows.every((row) => row.dep_airport === "BER" && row.arr_airport === "GVA"));
   assert.ok(rows.every((row) => row.price_outbound == null && row.price_return == null));
   assert.ok(rows.every((row) => row.pricing_mode === "roundtrip"));
   db.close();
 });
 
 test("a thin airport that keeps answering 'no flights' stops being retried for the rest of the run", async () => {
-  // Five more weeks on top of the fixture's one: six date pairs, two arrival
-  // modes each. Grenoble has no service from this market on any of them.
+  // Five more weeks on top of the fixture's one: six date pairs, one arrival
+  // mode each. Geneva has no service from this market on any of them.
   const db = fixtureDb();
   for (let week = 1; week <= 5; week++) {
     db.prepare(
@@ -329,33 +324,25 @@ test("a thin airport that keeps answering 'no flights' stops being retried for t
   const calls = [];
   const searchProvider = async ({ destIds, outboundDate }) => {
     calls.push({ destIds, outboundDate });
-    if (destIds === "GNB") throw new Error("Google Flights hasn't returned any results for this query.");
-    return {
-      provider: "serpapi",
-      secrets: [],
-      raw: {
-        search_parameters: { engine: "google_flights" },
-        best_flights: [
-          itinerary("AMS", "GVA", 280, outboundDate, "08:00", "09:35"),
-          itinerary("AMS", "GVA", 290, outboundDate, "10:00", "11:35"),
-          itinerary("AMS", "LYS", 300, outboundDate, "09:00", "10:35"),
-          itinerary("AMS", "LYS", 310, outboundDate, "11:00", "12:35"),
-        ],
-        other_flights: [],
-      },
-    };
+    if (destIds === "GVA") throw new Error("Google Flights hasn't returned any results for this query.");
+    return serpApiRaw([
+      itinerary("BER", "LYS", 280, outboundDate, "08:00", "09:35"),
+      itinerary("BER", "LYS", 290, outboundDate, "10:00", "11:35"),
+      itinerary("BER", "LYS", 300, outboundDate, "09:00", "10:35"),
+      itinerary("BER", "LYS", 310, outboundDate, "11:00", "12:35"),
+    ]);
   };
 
   const summary = await runFlightRefresh({
-    db, providerNames: ["serpapi"], originGroupIds: ["nl"], searchProvider, delay: async () => {},
+    db, providerNames: ["serpapi"], originGroupIds: ["de"], searchProvider, delay: async () => {},
   });
 
-  // THIN_AIRPORT_EMPTY_LIMIT empty answers per arrival mode, then no more:
-  // 4 Grenoble searches instead of 12.
-  assert.equal(calls.filter((call) => call.destIds === "GNB").length, 2 * THIN_AIRPORT_EMPTY_LIMIT);
-  assert.equal(summary.thinAirportRetriesSkipped, 12 - 2 * THIN_AIRPORT_EMPTY_LIMIT);
+  // THIN_AIRPORT_EMPTY_LIMIT empty answers, then no more: 2 Geneva searches
+  // instead of 6.
+  assert.equal(calls.filter((call) => call.destIds === "GVA").length, THIN_AIRPORT_EMPTY_LIMIT);
+  assert.equal(summary.thinAirportRetriesSkipped, 6 - THIN_AIRPORT_EMPTY_LIMIT);
   // Every cell still got its broad-search price.
-  assert.equal(summary.cellsStored, 12);
+  assert.equal(summary.cellsStored, 6);
   assert.equal(summary.cellsUnpriced, 0);
   db.close();
 });
@@ -365,25 +352,18 @@ test("checkThinAirports: false skips the thin-airport pass entirely", async () =
   const calls = [];
   const searchProvider = async ({ destIds, outboundDate }) => {
     calls.push({ destIds });
-    return {
-      provider: "serpapi",
-      secrets: [],
-      raw: {
-        search_parameters: { engine: "google_flights" },
-        best_flights: [itinerary("AMS", "GVA", 280, outboundDate, "08:00", "09:35")],
-        other_flights: [],
-      },
-    };
+    return serpApiRaw([itinerary("BER", "GVA", 280, outboundDate, "08:00", "09:35")]);
   };
 
   const summary = await runFlightRefresh({
-    db, providerNames: ["serpapi"], originGroupIds: ["nl"], searchProvider, delay: async () => {},
+    db, providerNames: ["serpapi"], originGroupIds: ["de"], searchProvider, delay: async () => {},
     checkThinAirports: false,
   });
 
   assert.equal(summary.complete, true);
   assert.equal(summary.recoverySearches, 0);
-  assert.ok(calls.every((call) => call.destIds !== "GNB"));
+  // LYS is absent from the response, so the pass would have retried it alone.
+  assert.deepEqual(calls.map((call) => call.destIds), ["GVA,LYS"]);
   db.close();
 });
 
@@ -393,7 +373,7 @@ test("SerpApi's own exhaustion response suppresses retries for the billing month
   await runFlightRefresh({
     db,
     providerNames: ["serpapi"],
-    originGroupIds: ["nl"],
+    originGroupIds: ["de"],
     searchProvider: async () => {
       calls++;
       throw new Error("Your account has run out of searches.");
@@ -405,7 +385,7 @@ test("SerpApi's own exhaustion response suppresses retries for the billing month
   const second = await runFlightRefresh({
     db,
     providerNames: ["serpapi"],
-    originGroupIds: ["nl"],
+    originGroupIds: ["de"],
     searchProvider: async () => {
       calls++;
       throw new Error("exhausted provider must not be retried");
