@@ -367,6 +367,55 @@ test("checkThinAirports: false skips the thin-airport pass entirely", async () =
   db.close();
 });
 
+test("the provider's own count of searches left overrides a full ledger", async () => {
+  const db = fixtureDb();
+  // A ledger that looks spent: 225 attempts this month, most never billed.
+  const month = new Date().toISOString().slice(0, 7);
+  const insert = db.prepare(
+    `INSERT INTO flight_search (outbound_date, return_date, attempted_at, week_key, billing_month, status, provider, config_key)
+     VALUES ('2000-01-01', '2000-01-08', datetime('now'), 'old', ?, 'failed', 'serpapi', 'old')`
+  );
+  for (let i = 0; i < 225; i++) insert.run(month);
+  const calls = [];
+  const searchProvider = async ({ destIds, outboundDate }) => {
+    calls.push(destIds);
+    return {
+      provider: "serpapi",
+      secrets: [],
+      raw: {
+        search_parameters: { engine: "google_flights" },
+        best_flights: [itinerary("BER", "GVA", 280, outboundDate, "08:00", "09:35")],
+        other_flights: [],
+      },
+    };
+  };
+  const run = (accountStatus) => runFlightRefresh({
+    db, providerNames: ["serpapi"], searchProvider, delay: async () => {}, checkThinAirports: false, accountStatus,
+  });
+
+  // Ledger only: nothing may be searched.
+  const blocked = await run(undefined);
+  assert.equal(calls.length, 0);
+  assert.equal(blocked.quotaSource, "ledger");
+
+  // The account has only the reserve left: still nothing.
+  const reserved = await run(async () => ({ searchesLeft: 10 }));
+  assert.equal(calls.length, 0);
+  assert.equal(reserved.quotaSource, "account");
+
+  // The account endpoint failing falls back to the ledger.
+  const failed = await run(async () => { throw new Error("HTTP 500"); });
+  assert.equal(calls.length, 0);
+  assert.equal(failed.quotaSource, "ledger");
+
+  // 62 really left: the search goes ahead.
+  const allowed = await run(async () => ({ searchesLeft: 62 }));
+  assert.equal(calls.length, 1);
+  assert.equal(allowed.quotaSource, "account");
+  assert.equal(allowed.cellsStored, 1);
+  db.close();
+});
+
 test("SerpApi's own exhaustion response suppresses retries for the billing month", async () => {
   const db = fixtureDb();
   let calls = 0;

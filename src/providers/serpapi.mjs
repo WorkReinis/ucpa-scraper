@@ -27,6 +27,21 @@ export function buildSerpApiParams({
   });
 }
 
+/** What SerpApi itself says the account has left this month. Free to call:
+ *  the account endpoint does not count as a search. */
+export async function accountStatus({ apiKey }) {
+  const res = await fetch(`https://serpapi.com/account.json?api_key=${encodeURIComponent(apiKey)}`);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status} from SerpApi account`);
+  const searchesLeft = Number(j.total_searches_left);
+  if (!Number.isFinite(searchesLeft)) throw new Error("SerpApi account response has no total_searches_left");
+  return {
+    searchesLeft,
+    searchesPerMonth: Number(j.searches_per_month) || null,
+    usedThisMonth: Number(j.this_month_usage) || 0,
+  };
+}
+
 export async function search({
   originIds, destIds, outboundDate, returnDate, apiKey, exhaustive = false,
 }) {

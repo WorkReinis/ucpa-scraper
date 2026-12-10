@@ -8,6 +8,13 @@ export function configuredProviders(env = process.env) {
   return env.SERPAPI_KEY?.trim() ? ["serpapi"] : [];
 }
 
+/** The provider's own count of searches left this month, or null when it
+ *  cannot say (no key, or not a provider with an account endpoint). */
+export async function providerAccountStatus(name, env = process.env) {
+  if (name !== "serpapi" || !env.SERPAPI_KEY?.trim()) return null;
+  return serpapi.accountStatus({ apiKey: env.SERPAPI_KEY });
+}
+
 /** Run the configured provider and return its raw response plus redaction key. */
 export async function searchWithProvider(name, {
   originIds, destIds, outboundDate, returnDate, exhaustive = false,
