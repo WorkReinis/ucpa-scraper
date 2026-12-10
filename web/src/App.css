@@ -845,11 +845,39 @@
   font-variant-numeric: tabular-nums;
 }
 
-.range-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* Price filter: two range inputs sharing one track (FilterPanel PriceRange).
+   The inputs themselves ignore the pointer so the upper one doesn't cover
+   the lower; only the thumbs are grabbable. */
+.price-range { min-width: 200px; }
+.price-range-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.price-range-readout { font-size: 15px; font-weight: 600; color: var(--text-h); font-variant-numeric: tabular-nums; }
+.price-range-reset { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; font-weight: 500; color: #3567c9; cursor: pointer; }
+.price-range-reset:hover { text-decoration: underline; }
+.price-range-track { position: relative; height: 44px; }
+.price-range-rail, .price-range-fill { position: absolute; top: 20px; height: 4px; border-radius: 2px; }
+.price-range-rail { left: 0; right: 0; background: var(--seg-bg); }
+.price-range-fill { background: var(--accent); }
+.price-range-input {
+  position: absolute; left: 0; top: 0; width: 100%; height: 44px; margin: 0; padding: 0;
+  background: none; pointer-events: none; -webkit-appearance: none; appearance: none;
 }
+.price-range-input::-webkit-slider-runnable-track { height: 44px; background: none; }
+.price-range-input::-moz-range-track { background: none; }
+.price-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none; pointer-events: auto; width: 22px; height: 22px; margin-top: 11px;
+  border-radius: 50%; background: #fff; border: 2px solid var(--accent);
+  box-shadow: 0 2px 6px rgba(30, 64, 175, 0.25); cursor: grab;
+}
+.price-range-input::-moz-range-thumb {
+  pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  border: 2px solid var(--accent); box-shadow: 0 2px 6px rgba(30, 64, 175, 0.25); cursor: grab;
+}
+.price-range-input:active::-webkit-slider-thumb { cursor: grabbing; background: var(--accent-bg); }
+/* Beats .filter-group-content input:focus-visible, which would box the whole track. */
+.filter-group-content .price-range-input:focus-visible { outline: none; }
+.price-range-input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--text-h); outline-offset: 2px; }
+.price-range-input:focus-visible::-moz-range-thumb { outline: 2px solid var(--text-h); outline-offset: 2px; }
+.price-range-bounds { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; font-variant-numeric: tabular-nums; }
 
 /* --- switches (flight costs / favorites only) --- */
 
