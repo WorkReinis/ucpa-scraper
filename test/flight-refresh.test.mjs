@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "../src/db.mjs";
 import { AIRPORT_CONFIG_KEY } from "../src/airports.mjs";
-import { runFlightRefresh, THIN_AIRPORT_EMPTY_LIMIT } from "../src/flights.mjs";
+import { CHECK_THIN_AIRPORTS, runFlightRefresh, THIN_AIRPORT_EMPTY_LIMIT } from "../src/flights.mjs";
 
 // The provider's round-trip price is already the whole bundled fare -- these
 // fixtures use `price` directly as that bundle total, not a one-way half.
@@ -289,6 +289,7 @@ test("a thin gateway airport recovers a real, cheaper fare the broad search drop
 
   const summary = await runFlightRefresh({
     db, providerNames: ["serpapi"], originGroupIds: ["de"], searchProvider, delay: async () => {},
+    checkThinAirports: true,
   });
 
   assert.equal(summary.complete, true);
@@ -335,6 +336,7 @@ test("a thin airport that keeps answering 'no flights' stops being retried for t
 
   const summary = await runFlightRefresh({
     db, providerNames: ["serpapi"], originGroupIds: ["de"], searchProvider, delay: async () => {},
+    checkThinAirports: true,
   });
 
   // THIN_AIRPORT_EMPTY_LIMIT empty answers, then no more: 2 Geneva searches
@@ -347,7 +349,7 @@ test("a thin airport that keeps answering 'no flights' stops being retried for t
   db.close();
 });
 
-test("checkThinAirports: false skips the thin-airport pass entirely", async () => {
+test("the thin-airport pass is off unless asked for", async () => {
   const db = fixtureDb();
   const calls = [];
   const searchProvider = async ({ destIds, outboundDate }) => {
@@ -357,9 +359,10 @@ test("checkThinAirports: false skips the thin-airport pass entirely", async () =
 
   const summary = await runFlightRefresh({
     db, providerNames: ["serpapi"], originGroupIds: ["de"], searchProvider, delay: async () => {},
-    checkThinAirports: false,
+    // No checkThinAirports: the default (CHECK_THIN_AIRPORTS) is off.
   });
 
+  assert.equal(CHECK_THIN_AIRPORTS, false);
   assert.equal(summary.complete, true);
   assert.equal(summary.recoverySearches, 0);
   // LYS is absent from the response, so the pass would have retried it alone.

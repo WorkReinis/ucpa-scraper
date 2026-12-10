@@ -327,7 +327,7 @@ function CatalogPage({ page }) {
     time: "07:15",
     timeZone: "Europe/Riga",
     catalogueDays: 1,
-    flightDays: 10,
+    flightDays: 7,
   };
 
   if (error) return <div className="error">Failed to load: {error}</div>;

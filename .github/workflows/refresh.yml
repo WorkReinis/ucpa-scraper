@@ -118,7 +118,7 @@ jobs:
             echo "status=$flight_status" >> "$GITHUB_OUTPUT"
             remaining="$(jq -r '.quotaRemaining // empty' .flight-summary.json)"
             if test -n "$remaining" && test "$remaining" -lt 60; then
-              echo "::error title=SerpApi search budget nearly gone::$remaining searches left this billing month. A full refresh spends roughly 30 to 65; quotes freeze when this reaches zero."
+              echo "::error title=SerpApi search budget nearly gone::$remaining searches left this billing month. A full refresh spends roughly 30; quotes freeze when this reaches zero."
             fi
           else
             echo "status=failed (no flight summary produced)" >> "$GITHUB_OUTPUT"

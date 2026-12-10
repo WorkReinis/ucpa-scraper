@@ -20,5 +20,5 @@ test("a pair's attempts are capped per freshness window, and fresh quotes need n
     "recent_attempts"
   );
   assert.equal(flightPolicy({ monthlyAttempts: 0, recentAttempts: 0, hasFreshQuote: true }), "fresh_quote");
-  assert.equal(FLIGHT_REFRESH_DAYS, 10);
+  assert.equal(FLIGHT_REFRESH_DAYS, 7);
 });
