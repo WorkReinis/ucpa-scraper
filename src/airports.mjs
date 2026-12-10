@@ -123,12 +123,27 @@ export const AIRPORT_GATEWAYS = [
 // Berlin fares, and one origin on one arrival day is what lets a whole
 // refresh fit SerpApi's free monthly allowance. Berlin has a single
 // commercial airport (Tegel closed in 2020, Schoenefeld became part of BER).
-// "nl" (AMS, RTM) and "uk" (LHR, LGW, LTN, STN) are retired like "ch" was:
-// their stored quotes stay in flight_price, nothing new is fetched.
+// "nl" (AMS, RTM) and "uk" (LHR, LGW, LTN, STN) are no longer fetched, but
+// unlike "ch" they stay on display: see ARCHIVED_ORIGIN_GROUPS.
 export const ORIGIN_GROUPS = [
   { id: "de", label: "Berlin", airports: ["BER"] },
 ];
 export const DEFAULT_ORIGIN_GROUP = "de";
+
+// Origins the app still shows but no longer refreshes. Their last stored
+// quote per cell (the 2026-12-02 refresh, for most) stays selectable under
+// "Flying from", frozen as it was fetched; only ORIGIN_GROUPS above is ever
+// searched again. The owner's call (2026-12): keep the old figures visible,
+// knowing Berlin is the one kept current.
+export const ARCHIVED_ORIGIN_GROUPS = [
+  { id: "nl", label: "Netherlands", airports: ["AMS", "RTM"] },
+  { id: "uk", label: "London", airports: ["LHR", "LGW", "LTN", "STN"] },
+];
+/** Every origin the app offers, maintained ones first. */
+export const DISPLAY_ORIGIN_GROUPS = [
+  ...ORIGIN_GROUPS.map((group) => ({ ...group, maintained: true })),
+  ...ARCHIVED_ORIGIN_GROUPS.map((group) => ({ ...group, maintained: false })),
+];
 
 const BY_REGION = new Map(AIRPORT_GATEWAYS.map((gateway) => [gateway.region, gateway]));
 const BY_ID = new Map(AIRPORT_GATEWAYS.map((gateway) => [gateway.id, gateway]));
@@ -157,8 +172,8 @@ export const RETIRED_GATEWAY_IDS = {
 // old rows we deliberately chose to keep rather than delete.
 export const RETIRED_ORIGIN_GROUP_IDS = new Set([
   "ch", // Basel, single airport BSL (2026-07)
-  "nl", // Netherlands, AMS + RTM (2026-12)
-  "uk", // London, LHR + LGW + LTN + STN (2026-12)
+  "nl", // Netherlands, AMS + RTM (2026-12) -- still displayed, see ARCHIVED_ORIGIN_GROUPS
+  "uk", // London, LHR + LGW + LTN + STN (2026-12) -- still displayed
 ]);
 
 export const DEST_AIRPORTS = [...new Set(AIRPORT_GATEWAYS.flatMap((gateway) => gateway.airports))];
@@ -196,10 +211,19 @@ function windowFor(gatewayId, airportId) {
 // The rate is the owner-approved assumption (2026-12), not a quoted fare.
 export const SHUTTLE_EUR_PER_TRANSFER_HOUR = 30;
 
-/** Assumed round-trip shuttle cost in euros, or null for an airport this
- *  gateway no longer lists (an old quote into a since-cut airport). */
+// Transfer durations of airports cut from a gateway that archived quotes
+// still land at (many London quotes used Grenoble), kept only so those
+// frozen quotes get a shuttle figure like every other one.
+const CUT_AIRPORT_TRANSFER_HOURS = {
+  "northern-alps": { GNB: 2.25 },
+  "southern-alps": { GNB: 2.5 },
+};
+
+/** Assumed round-trip shuttle cost in euros, or null for an airport with no
+ *  recorded transfer duration for this gateway. */
 export function shuttleCostFor(gatewayId, airportId) {
-  const hours = gatewayById(gatewayId)?.transferHours?.[airportId];
+  const gateway = gatewayById(gatewayId);
+  const hours = gateway?.transferHours?.[airportId] ?? CUT_AIRPORT_TRANSFER_HOURS[gateway?.id]?.[airportId];
   if (hours == null) return null;
   return Math.round((hours * SHUTTLE_EUR_PER_TRANSFER_HOUR) / 5) * 5;
 }

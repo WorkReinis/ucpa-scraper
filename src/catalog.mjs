@@ -7,7 +7,7 @@ import { DURATION_BANDS, durationBandOf, parseDurationBand } from "./durations.m
 import { FRENCH_REGIONS } from "./categories.mjs";
 import { findUnknownCategories } from "./categories.mjs";
 import { FLIGHT_REFRESH_DAYS, MONTHLY_SEARCH_LIMIT, ARRIVAL_MODES } from "./flights.mjs";
-import { gatewayCaseSql, ORIGIN_GROUPS, shuttleCostFor } from "./airports.mjs";
+import { DISPLAY_ORIGIN_GROUPS, gatewayCaseSql, shuttleCostFor } from "./airports.mjs";
 
 // One LEFT JOIN per (origin group x arrival mode) cell; every row carries
 // all six quotes nested under flight_quotes, and picking one is a pure
@@ -27,7 +27,7 @@ const FLIGHT_QUOTE_FIELDS = [
   // allowed a fresh requote yet (see validateResortAirportAssignments).
   "config_key",
 ];
-const FLIGHT_JOINS = ORIGIN_GROUPS.flatMap((og) => ARRIVAL_MODES.map((mode) => ({
+const FLIGHT_JOINS = DISPLAY_ORIGIN_GROUPS.flatMap((og) => ARRIVAL_MODES.map((mode) => ({
   alias: `fp_${og.id}_${mode.id}`,
   originGroup: og.id,
   mode: mode.id,
@@ -380,7 +380,9 @@ export function getFiltersData(db, { flightsConfigured = false, section } = {}) 
       catalogueDays: 1,
       flightDays: FLIGHT_REFRESH_DAYS,
     },
-    originGroups: ORIGIN_GROUPS.map(({ id, label, airports }) => ({ id, label, airports })),
+    // Berlin first and the only one refreshed; the archived origins show
+    // their last stored quotes (maintained: false).
+    originGroups: DISPLAY_ORIGIN_GROUPS.map(({ id, label, airports, maintained }) => ({ id, label, airports, maintained })),
     flightQuota: {
       serpapi: quotaFor("serpapi"),
     },

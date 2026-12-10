@@ -289,8 +289,9 @@ and to the price sort, and shown as "+ ~€90 shuttle".
 
 Berlin replaced the Netherlands (AMS/RTM) and London (LHR/LGW/LTN/STN)
 origins in 2026-12, and Grenoble (GNB) was cut from both Alpine gateways at
-the same time: Google Flights lists no Berlin–Grenoble option. Their
-historical quotes remain in `flight_price` but are no longer served.
+the same time: Google Flights lists no Berlin–Grenoble option. The
+Netherlands and London stay selectable under "Flying from" and show their
+last stored quotes, frozen as fetched; only Berlin is refreshed.
 
 A third origin, Basel (`ch`, single airport BSL), was retired (2026-07):
 half its stored quotes came back with no viable fare at all, the ones that
