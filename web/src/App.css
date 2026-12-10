@@ -1565,6 +1565,9 @@
 .ticket-price { color: var(--text-h); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ticket-was { margin-top: 3px; color: var(--ticket-muted); font-size: 12px; text-decoration: line-through; font-variant-numeric: tabular-nums; }
 .ticket-price-breakdown { max-width: 158px; margin-top: 5px; color: var(--ticket-muted); font-size: 10px; line-height: 1.35; white-space: normal; }
+.ticket-price-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-variant-numeric: tabular-nums; }
+.ticket-price-part { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.ticket-price-part svg { width: 11px; height: 11px; flex: none; }
 .ticket-seat-block { margin-top: auto; padding-top: 14px; }
 .ticket-seats { font-size: 13px; font-variant-numeric: tabular-nums; }
 .ticket-seats-low { color: var(--amber); font-weight: 600; }

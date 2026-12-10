@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { IconHeart, IconPlane, IconPeak } from "../icons";
+import { IconBed, IconBus, IconHeart, IconPlane, IconPeak } from "../icons";
 import ActivityArtwork from "./ActivityArtwork";
 import { tripTotal } from "../staticCatalog";
 
@@ -177,7 +177,20 @@ export default function TicketWeekListing({
               <span className="ticket-price">{fmtPrice(includeFlightCosts ? totalPrice : d.price)}</span>
               {!includeFlightCosts && d.price_prev != null && d.delta_eur !== 0 && <span className="ticket-was">{fmtPrice(d.price_prev)}</span>}
             </div>
-            {includeFlightCosts && hasFlight && <div className="ticket-price-breakdown">{fmtPrice(d.price)} package + {fmtPrice(d.flight_price)} flight{hasShuttle ? ` + ~${fmtPrice(d.flight_shuttle_price)} shuttle` : ""}</div>}
+            {/* Icons stand in for "package", "flight" and "shuttle"; the words stay
+                available as the group's accessible name and as hover titles. */}
+            {includeFlightCosts && hasFlight && (
+              <div className="ticket-price-breakdown ticket-price-parts" role="group"
+                aria-label={`${fmtPrice(d.price)} package plus ${fmtPrice(d.flight_price)} flight${hasShuttle ? ` plus about ${fmtPrice(d.flight_shuttle_price)} shuttle` : ""}`}>
+                <span className="ticket-price-part" title="Package">{IconBed}{fmtPrice(d.price)}</span>
+                <span aria-hidden="true">+</span>
+                <span className="ticket-price-part" title="Flight">{IconPlane}{fmtPrice(d.flight_price)}</span>
+                {hasShuttle && <>
+                  <span aria-hidden="true">+</span>
+                  <span className="ticket-price-part" title="Shuttle, estimated">{IconBus}~{fmtPrice(d.flight_shuttle_price)}</span>
+                </>}
+              </div>
+            )}
             {includeFlightCosts && !hasFlight && <div className="ticket-price-breakdown">{flightUnavailableCopy}</div>}
           </div>
           <div className="ticket-seat-block">

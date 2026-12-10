@@ -53,6 +53,22 @@ export const IconPlane = (
   </svg>
 );
 
+export const IconBed = (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M1.5 3v10M1.5 10.5h13M14.5 13V8.2c0-1-.8-1.7-1.7-1.7H7v4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="4.3" cy="7.6" r="1.3" stroke="currentColor" strokeWidth="1.4" />
+  </svg>
+);
+
+export const IconBus = (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <rect x="2.5" y="1.8" width="11" height="10.4" rx="2" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M2.5 7.2h11M4.6 12.2v1.6M11.4 12.2v1.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    <circle cx="5.2" cy="9.7" r=".8" fill="currentColor" />
+    <circle cx="10.8" cy="9.7" r=".8" fill="currentColor" />
+  </svg>
+);
+
 export const IconTicket = (
   <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M2.5 4.5A1.5 1.5 0 0 0 4 3h8a1.5 1.5 0 0 0 1.5 1.5v1a1.5 1.5 0 0 1 0 3v1A1.5 1.5 0 0 0 12 11H4a1.5 1.5 0 0 0-1.5-1.5v-1a1.5 1.5 0 0 1 0-3v-1Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
