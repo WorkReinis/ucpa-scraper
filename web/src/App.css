@@ -61,20 +61,41 @@
 }
 
 .brand-text {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.2px;
   color: var(--text-h);
+  white-space: nowrap;
 }
 
-.brand-tagline {
-  margin-top: 3px;
-  color: var(--text);
+.brand-kicker {
+  color: #64748b;
   font-size: 11px;
-  font-weight: 450;
+  font-weight: 500;
   letter-spacing: 0.01em;
-  opacity: 0.68;
   white-space: nowrap;
+}
+
+/* The logo doubles as the page switch (App.jsx ModeSwitch). It remounts with
+   the page, so these entry animations replay on every switch. */
+.brand-switch {
+  margin: 0 auto 0 -6px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+.brand-switch:hover { background: var(--hover); }
+.brand-switch:focus-visible { outline: 2px solid var(--text-h); outline-offset: 2px; }
+.brand-switch .logo-mark { transition: transform 0.15s ease; animation: mode-in 0.36s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.brand-switch:active .logo-mark { transform: scale(0.94); }
+.brand-switch .brand-text { animation: mode-in 0.36s cubic-bezier(0.2, 0.7, 0.2, 1) 0.04s both; }
+.logo-mark-hiking { background: linear-gradient(150deg, #7fd3a0, #2f8f5b); box-shadow: 0 6px 16px rgba(47, 143, 91, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.logo-mark-cycling { background: linear-gradient(150deg, #ffbe7a, #d9772b); box-shadow: 0 6px 16px rgba(217, 119, 43, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+@keyframes mode-in { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
+@media (prefers-reduced-motion: reduce) {
+  .brand-switch .logo-mark, .brand-switch .brand-text { animation: none; }
 }
 
 /* Catalogue sections: one page per section (winter sports, hiking, cycling). */
@@ -1709,8 +1730,7 @@
   .section-nav-link { flex: 1; text-align: center; }
   .logo-mark { width: 30px; height: 30px; border-radius: 9px; }
   .brand { gap: 9px; }
-  .brand-text { font-size: 15px; }
-  .brand-tagline { margin-top: 1px; font-size: 9px; }
+  .brand-text { font-size: 14px; }
   .app { padding: 12px 12px 48px; }
   .app-body { gap: 10px; }
   /* Phones: drop the clipped horizontal rail entirely; filter controls now
@@ -1840,7 +1860,6 @@
 }
 
 @media (max-width: 350px) {
-  .brand-tagline { display: none; }
   .ticket-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; }
   .ticket-value { font-size: 10.5px; }
 }

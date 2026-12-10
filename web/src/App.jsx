@@ -7,7 +7,10 @@ import TicketWeekListing from "./components/TicketWeekListing";
 import ChangelogPanel from "./components/ChangelogPanel";
 import FilterSheet from "./components/FilterSheet";
 import useFavorites from "./useFavorites";
-import { filterFavoriteWeeks, resolveFlightQuote, sortCatalogForDisplay } from "./staticCatalog";
+import {
+  applyFlightEstimates, displayPriceRange, filterByDisplayPrice, filterFavoriteWeeks, flightEstimatesByRegion,
+  resolveFlightQuote, sortCatalogForDisplay,
+} from "./staticCatalog";
 import { IconLayoutCompact, IconLayoutDetailed, IconPeak, IconPlane, IconSearch } from "./icons";
 import "./App.css";
 
@@ -101,7 +104,13 @@ const PAGES = {
     href: "#/",
     navLabel: "Winter sports",
     title: "UCPA Tracker",
-    tagline: "Ski, board, and the flight to get there",
+    logo: (
+      <svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M3.5 24.5 12.7 9.8l4.7 7.1 3.1-4.3 8 11.9h-25Z" fill="#fff" fillOpacity="0.96" />
+        <path d="m9.8 14.4 2.9-4.6 3.1 4.7-3-1.6-3 1.5Z" fill="#b8d7ff" />
+        <path d="m17.4 16.9 3.1-4.3 3 4.5-3-1.5-3.1 1.3Z" fill="#b8d7ff" />
+      </svg>
+    ),
     flights: true,
     footerLine: "Your next mountain week, made simpler.",
     emptyTitle: "No weeks match",
@@ -112,7 +121,11 @@ const PAGES = {
     href: "#/hiking",
     navLabel: "Hiking & trekking",
     title: "UCPA Tracker · Hiking & trekking",
-    tagline: "Treks and hiking trips, in France and abroad",
+    logo: (
+      <svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 4 9.5 13.5h3.2L7.5 21h6.7v6h3.6v-6h6.7l-5.2-7.5h3.2L16 4Z" fill="#fff" fillOpacity="0.96" />
+      </svg>
+    ),
     flights: false,
     footerLine: "Your next trail, made simpler.",
     emptyTitle: "No trips match",
@@ -123,7 +136,13 @@ const PAGES = {
     href: "#/cycling",
     navLabel: "Cycling",
     title: "UCPA Tracker · Cycling",
-    tagline: "Mountain bike, downhill, road and touring trips",
+    logo: (
+      <svg width="19" height="19" viewBox="0 0 32 32" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="8" cy="21" r="5" />
+        <circle cx="24" cy="21" r="5" />
+        <path d="M8 21l5-10h8l3 10M13 11l5 10M11 8h4M21 11l1-3h3" />
+      </svg>
+    ),
     flights: false,
     footerLine: "Your next ride, made simpler.",
     emptyTitle: "No trips match",
@@ -177,20 +196,23 @@ export default function App() {
   return <CatalogPage key={pageId} page={PAGES[pageId]} />;
 }
 
-function SectionNav({ current }) {
+// The logo is the page switch: each click goes to the next section (winter
+// -> hiking -> cycling -> winter). Deliberately unlabelled as a control --
+// the owner's choice (2026-12), for a tool only they use. It is a real link
+// to the next page's hash, so it also works from the keyboard and names its
+// destination to a screen reader. The page remounts on every switch (App
+// keys it by page), which is what replays the fade-in on the tile and name.
+function ModeSwitch({ page }) {
+  const pages = Object.values(PAGES);
+  const next = pages[(pages.indexOf(page) + 1) % pages.length];
   return (
-    <nav className="section-nav" aria-label="Catalogue">
-      {Object.values(PAGES).map((p) => (
-        <a
-          key={p.section}
-          href={p.href}
-          className={`section-nav-link${p.section === current ? " active" : ""}`}
-          aria-current={p.section === current ? "page" : undefined}
-        >
-          {p.navLabel}
-        </a>
-      ))}
-    </nav>
+    <a className="brand brand-switch" href={next.href} aria-label={`${page.navLabel}. Switch to ${next.navLabel}`}>
+      <span className={`logo-mark logo-mark-${page.section}`}>{page.logo}</span>
+      <span className="brand-copy">
+        <span className="brand-kicker">UCPA Tracker</span>
+        <span className="brand-text">{page.navLabel}</span>
+      </span>
+    </a>
   );
 }
 
@@ -198,6 +220,9 @@ function CatalogPage({ page }) {
   const [meta, setMeta] = useState(null);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [weeks, setWeeks] = useState([]);
+  // The section's whole catalogue, loaded once: the price slider's bounds
+  // come from it so they don't move as other filters narrow the list.
+  const [allWeeks, setAllWeeks] = useState([]);
   const [visibleWeeks, setVisibleWeeks] = useState(LISTINGS_PER_PAGE);
   const [includeFlightCosts, setIncludeFlightCosts] = useState(page.flights);
   const [favorites, toggleFavorite] = useFavorites();
@@ -221,10 +246,17 @@ function CatalogPage({ page }) {
     instructionType: filters.instructionType,
     ageGroup: filters.ageGroup,
     duration: filters.duration,
-    minPrice: filters.minPrice,
-    maxPrice: filters.maxPrice,
     month: filters.month,
   });
+  // The price range is not in that key on purpose: it is applied here, to
+  // the price each card shows (the trip total where flights are quoted),
+  // which depends on the origin picked and so can't be filtered at the source.
+
+  useEffect(() => {
+    let current = true;
+    getWeeks({}, page.section).then((data) => { if (current) setAllWeeks(data); }).catch(() => {});
+    return () => { current = false; };
+  }, [page.section]);
 
   useEffect(() => {
     const id = ++requestId.current;
@@ -262,8 +294,17 @@ function CatalogPage({ page }) {
     setFavOnly(false);
   }
 
-  const resolvedWeeks = weeks.map((row) => resolveFlightQuote(row, filters.originGroup));
-  const sortedWeeks = sortCatalogForDisplay(resolvedWeeks, filters.sort, includeFlightCosts);
+  // Weeks with no quote for their dates borrow the region's typical fare
+  // (flights pages only), so they rank and filter by a realistic total.
+  const allResolved = allWeeks.map((row) => resolveFlightQuote(row, filters.originGroup));
+  const estimates = page.flights ? flightEstimatesByRegion(allResolved) : new Map();
+  const resolvedWeeks = applyFlightEstimates(
+    weeks.map((row) => resolveFlightQuote(row, filters.originGroup)), estimates
+  );
+  const pricedWeeks = filterByDisplayPrice(resolvedWeeks, filters, includeFlightCosts);
+  const sortedWeeks = sortCatalogForDisplay(pricedWeeks, filters.sort, includeFlightCosts);
+  const priceRange = displayPriceRange(applyFlightEstimates(allResolved, estimates), includeFlightCosts)
+    ?? meta?.priceRange;
   const favFilteredWeeks = filterFavoriteWeeks(sortedWeeks, favorites, favOnly);
   const displayedWeeks = favFilteredWeeks.slice(0, visibleWeeks);
   const remainingWeeks = Math.max(favFilteredWeeks.length - displayedWeeks.length, 0);
@@ -295,20 +336,7 @@ function CatalogPage({ page }) {
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header-row">
-          <div className="brand">
-            <span className="logo-mark">
-              <svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                <path d="M3.5 24.5 12.7 9.8l4.7 7.1 3.1-4.3 8 11.9h-25Z" fill="#fff" fillOpacity="0.96" />
-                <path d="m9.8 14.4 2.9-4.6 3.1 4.7-3-1.6-3 1.5Z" fill="#b8d7ff" />
-                <path d="m17.4 16.9 3.1-4.3 3 4.5-3-1.5-3.1 1.3Z" fill="#b8d7ff" />
-              </svg>
-            </span>
-            <div className="brand-copy">
-              <span className="brand-text">UCPA Tracker</span>
-              <span className="brand-tagline">{page.tagline}</span>
-            </div>
-          </div>
-          <SectionNav current={page.section} />
+          <ModeSwitch page={page} />
           <button type="button" className="changelog-nav-button" onClick={() => setShowChangelog(true)}>
             <span className="changelog-nav-icon" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
@@ -350,6 +378,7 @@ function CatalogPage({ page }) {
           {meta ? (
             <FilterPanel
               meta={meta}
+              priceRange={priceRange}
               value={filters}
               onChange={setFilters}
               showFlights={page.flights}
@@ -527,6 +556,7 @@ function CatalogPage({ page }) {
         {meta && (
           <FilterPanel
             meta={meta}
+            priceRange={priceRange}
             value={filters}
             onChange={setFilters}
             showFlights={page.flights}

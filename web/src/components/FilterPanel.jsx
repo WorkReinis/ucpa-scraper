@@ -89,6 +89,9 @@ function PriceRange({ range, minPrice, maxPrice, onChange }) {
 
 export default function FilterPanel({
   meta, value, onChange,
+  // Bounds for the price slider, in the price the cards show; falls back to
+  // the catalogue's package price range until the page has computed it.
+  priceRange,
   includeFlightCosts, onIncludeFlightCostsChange,
   showFlightToggle = true,
   // Pages without flight quotes (hiking, cycling) hide "Flying from".
@@ -191,7 +194,7 @@ export default function FilterPanel({
       </Collapsible>
 
       <Collapsible label="Price" activeCount={value.minPrice || value.maxPrice ? 1 : 0}>
-        <PriceRange range={meta.priceRange} minPrice={value.minPrice} maxPrice={value.maxPrice} onChange={set} />
+        <PriceRange range={priceRange ?? meta.priceRange} minPrice={value.minPrice} maxPrice={value.maxPrice} onChange={set} />
       </Collapsible>
 
       <div className="filter-panel-switches">

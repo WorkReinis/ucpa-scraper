@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   filterCatalog, filterFavoriteWeeks, matchesCatalogFilters,
-  resolveFlightQuote, selectFlightQuote, sortCatalogForDisplay, tripTotal,
+  resolveFlightQuote, selectFlightQuote, sortCatalogForDisplay, tripTotal, applyFlightEstimates, displayPriceRange, filterByDisplayPrice, flightEstimatesByRegion,
 } from "../web/src/staticCatalog.js";
 
 const rows = [
@@ -143,4 +143,59 @@ test("explicit sold-out listings always sort after bookable listings", () => {
     assert.equal(result[0].code, "available");
     assert.deepEqual(new Set(result.slice(1).map((row) => row.code)), new Set(["sold-cheap", "sold-pricy"]));
   }
+});
+
+test("the price filter and its bounds use the price the card shows", () => {
+  const quote = (price, shuttle) => ({ de: { early: { price, shuttle_price: shuttle } } });
+  const rows = [
+    { code: "cheap-package", price: 600, seats_left: 5, flight_quotes: quote(300, 90) },  // total 990
+    { code: "dear-package", price: 800, seats_left: 5, flight_quotes: quote(80, 90) },    // total 970
+    { code: "no-flight", price: 650, seats_left: 5, flight_quotes: {} },                  // 650 either way
+    { code: "sold-out", price: 100, seats_left: 0, flight_quotes: {} },
+  ].map((row) => resolveFlightQuote(row));
+  const codes = (list) => list.map((row) => row.code);
+
+  // With flights in the total, "up to 980" keeps the dearer package.
+  assert.deepEqual(codes(filterByDisplayPrice(rows, { minPrice: "700", maxPrice: "980" }, true)), ["dear-package"]);
+  // On a page without flights the same bounds apply to the package price.
+  assert.deepEqual(codes(filterByDisplayPrice(rows, { minPrice: "700", maxPrice: "980" }, false)), ["dear-package"]);
+  assert.deepEqual(codes(filterByDisplayPrice(rows, { minPrice: "", maxPrice: "700" }, false)), ["cheap-package", "no-flight", "sold-out"]);
+  // No bounds: nothing is filtered.
+  assert.equal(filterByDisplayPrice(rows, { minPrice: "", maxPrice: "" }, true), rows);
+
+  // Slider bounds ignore sold-out rows.
+  assert.deepEqual(displayPriceRange(rows, true), { min: 650, max: 990 });
+  assert.deepEqual(displayPriceRange(rows, false), { min: 600, max: 800 });
+  assert.equal(displayPriceRange([], true), null);
+});
+
+test("a week with no flight quote borrows its region's typical fare", () => {
+  const quoted = (code, region, out, price, shuttle) => resolveFlightQuote({
+    code, region, price: 700, seats_left: 5,
+    flight_quotes: { de: { early: { price, shuttle_price: shuttle, outbound_date: out, return_date: "x" } } },
+  });
+  const rows = [
+    quoted("a", "Northern Alps", "2027-01-02", 100, 90),
+    quoted("a2", "Northern Alps", "2027-01-02", 100, 90),  // same date pair: counted once
+    quoted("b", "Northern Alps", "2027-01-09", 200, 90),
+    quoted("c", "Northern Alps", "2027-01-16", 400, 90),
+    quoted("p", "Pyrenees", "2027-01-02", 300, 60),
+    resolveFlightQuote({ code: "gap", region: "Northern Alps", price: 500, seats_left: 5, flight_quotes: {} }),
+    resolveFlightQuote({ code: "nowhere", region: "Jura", price: 400, seats_left: 5, flight_quotes: {} }),
+  ];
+  const estimates = flightEstimatesByRegion(rows);
+  assert.deepEqual(estimates.get("Northern Alps"), { price: 200, shuttle: 90 });
+  assert.deepEqual(estimates.get("Pyrenees"), { price: 300, shuttle: 60 });
+  assert.equal(estimates.has("Jura"), false);
+
+  const filled = new Map(applyFlightEstimates(rows, estimates).map((row) => [row.code, row]));
+  assert.equal(filled.get("gap").flight_estimated, true);
+  assert.equal(tripTotal(filled.get("gap")), 500 + 200 + 90);
+  // A real quote is never replaced, and a region with no quotes stays unquoted.
+  assert.equal(filled.get("a").flight_estimated, undefined);
+  assert.equal(filled.get("nowhere").flight_price, null);
+  // The estimated week now ranks by its total, ahead of dearer quoted weeks.
+  const order = sortCatalogForDisplay([...filled.values()], "price_asc", true).map((row) => row.code);
+  assert.ok(order.indexOf("gap") < order.indexOf("a"));
+  assert.equal(order.at(-1), "nowhere");
 });
