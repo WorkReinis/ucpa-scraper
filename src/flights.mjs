@@ -68,8 +68,8 @@ export const FLIGHT_MONTHS_AHEAD = 10;
 // gateway airport from one origin market. Some of those routes simply do not
 // exist on a given weekday -- Grenoble is all but Saturday-only, and has no
 // Dutch service at all -- and the 2026-12-01 refresh asked that same question
-// for every date pair anyway: 131 of its 225 searches were Grenoble retries,
-// 120 of them empty. After this many empty answers in a row for one
+// for every date pair anyway: 131 of its 225 searches were Grenoble retries
+// that found nothing usable. After this many empty answers in a row for one
 // (origin market, airport, arrival mode) the rest of the run stops asking.
 // Arrival mode is part of the key because it fixes the weekday flown.
 export const THIN_AIRPORT_EMPTY_LIMIT = 2;
