@@ -40,12 +40,20 @@ import {
   parseOriginGroupIds,
 } from "./airports.mjs";
 import {
-  searchWithProvider as providerSearchWithProvider, configuredProviders,
+  searchWithProvider as providerSearchWithProvider, configuredProviders, providerAccountStatus,
 } from "./providers/index.mjs";
 import { MAX_FLIGHT_STOPS } from "./flight-config.mjs";
 import { flightEligibleSql } from "./activities.mjs";
 
 export const MONTHLY_SEARCH_LIMIT = 225; // SerpApi free-tier ceiling
+// The ledger in flight_search counts every attempt, but SerpApi does not
+// bill all of them: on 2026-12-10 the ledger said 225 of 225 used while the
+// account itself reported 188 of 250, 62 searches left -- and no Berlin
+// quote could be fetched for the rest of the month. So a refresh first asks
+// the provider what is really left and budgets from that, keeping this many
+// searches back for manual checks. The ledger count remains the fallback
+// when the account endpoint cannot be reached.
+export const SEARCH_RESERVE = 10;
 // Widened 8 -> 10 (2026-12) for Berlin-only quoting: about 30 date pairs on
 // one arrival day is ~30 broad searches a cycle, plus recovery searches
 // nobody has measured for Berlin yet (Toulouse and Turin are the likely
@@ -448,6 +456,10 @@ export async function runFlightRefresh({
   originGroupIds,
   searchProvider,
   delay = sleep,
+  // Resolves to the provider's own { searchesLeft }, or null. Defaults to
+  // the real account endpoint only when searches are real too; a test that
+  // injects searchProvider budgets from the ledger unless it passes this.
+  accountStatus,
   // On by default: an already-covered cell can still be skewed toward one
   // dominant gateway airport (see thinnestGatewayAirport). Exposed so a test
   // exercising something else entirely can use a minimal, single-itinerary
@@ -528,6 +540,22 @@ export async function runFlightRefresh({
   if (serpApiExhausted && Object.hasOwn(monthlyAttempts, "serpapi")) {
     monthlyAttempts.serpapi = MONTHLY_SEARCH_LIMIT;
   }
+  // The provider's own figure overrides both ledger-based counts above.
+  let quotaSource = "ledger";
+  const readAccount = accountStatus ?? (searchProvider ? null : () => providerAccountStatus(primaryProvider));
+  if (readAccount) {
+    try {
+      const account = await readAccount();
+      if (account && Number.isFinite(account.searchesLeft)) {
+        const usable = Math.max(account.searchesLeft - SEARCH_RESERVE, 0);
+        monthlyAttempts[primaryProvider] = Math.max(MONTHLY_SEARCH_LIMIT - usable, 0);
+        quotaSource = "account";
+        console.log(`  ${primaryProvider} reports ${account.searchesLeft} searches left; using up to ${Math.min(usable, MONTHLY_SEARCH_LIMIT)} this run`);
+      }
+    } catch (error) {
+      console.warn(`  ! could not read the ${primaryProvider} account, budgeting from the ledger: ${error.message}`);
+    }
+  }
   const freshQuotes = _db.prepare(
     `SELECT gateway, origin_group, dests, origins FROM flight_price
      WHERE outbound_date = ? AND return_date = ?
@@ -572,6 +600,7 @@ export async function runFlightRefresh({
     quotaLimit: MONTHLY_SEARCH_LIMIT,
     quotaUsed: monthlyAttempts[primaryProvider],
     quotaExhausted: false,
+    quotaSource,
     providerAttempts: 0,
     providerAttemptFailures: 0,
     providerFallbacks: 0,
