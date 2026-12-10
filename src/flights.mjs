@@ -54,11 +54,12 @@ export const MONTHLY_SEARCH_LIMIT = 225; // SerpApi free-tier ceiling
 // searches back for manual checks. The ledger count remains the fallback
 // when the account endpoint cannot be reached.
 export const SEARCH_RESERVE = 10;
-// Widened 8 -> 10 (2026-12) for Berlin-only quoting: about 30 date pairs on
-// one arrival day is ~30 broad searches a cycle, plus recovery searches
-// nobody has measured for Berlin yet (Toulouse and Turin are the likely
-// ones). Budgeting ~65 a cycle, three cycles a month fit under the cap and
-// four would not. Shorten this once a real Berlin run shows the true count.
+// Shortened 10 -> 7 (2026-12-10) once a real Berlin run was measured: 31
+// broad searches priced 54 cells, and the 21 thin-airport retries on top
+// never improved a fare, so those are now off (CHECK_THIN_AIRPORTS below).
+// About 31 searches a refresh is ~135 a month at a weekly cadence, well
+// under the cap. It had been widened 8 -> 10 two days earlier, when the
+// retry count for Berlin was still a guess.
 //
 // Widened 6 -> 8 (2026-09): SerpApi's 225 free searches are the entire
 // monthly budget. Measured demand at the 6-day cadence was ~8.6 searches a
@@ -66,7 +67,15 @@ export const SEARCH_RESERVE = 10;
 // "run out of searches" failures and no quotes at all. 8 days costs ~25%
 // fewer rotation searches (~195/month) and fits. Deliberately not part of
 // AIRPORT_CONFIG_KEY, so changing it re-quotes nothing.
-export const FLIGHT_REFRESH_DAYS = 10;
+export const FLIGHT_REFRESH_DAYS = 7;
+// Whether a refresh spends an extra search on the most under-represented
+// gateway airport of each cell (see thinnestGatewayAirport). It earned its
+// keep when several London airports crowded Grenoble out of the broad
+// response. From Berlin's single airport it did not: on 2026-12-10 it fired
+// 21 times in 52 searches (18 for Turin, also Marseille and Lyon) and every
+// time the fare already found was cheaper, by 60 to 180 euros for Turin.
+// Off by default; pass checkThinAirports: true to runFlightRefresh to use it.
+export const CHECK_THIN_AIRPORTS = false;
 // Disabled (2026-07): confirmed live that a "no dataset items" failure is
 // transient actor flakiness, not a genuine no-service route -- a bare retry
 // of the exact same cell succeeded immediately. Capping retries at 2 per
@@ -460,11 +469,10 @@ export async function runFlightRefresh({
   // the real account endpoint only when searches are real too; a test that
   // injects searchProvider budgets from the ledger unless it passes this.
   accountStatus,
-  // On by default: an already-covered cell can still be skewed toward one
-  // dominant gateway airport (see thinnestGatewayAirport). Exposed so a test
-  // exercising something else entirely can use a minimal, single-itinerary
-  // fixture without also tripping this separate check.
-  checkThinAirports = true,
+  // An already-covered cell can still be skewed toward one dominant gateway
+  // airport (see thinnestGatewayAirport); this pass spends one more search
+  // per cell to check. Off by default, see CHECK_THIN_AIRPORTS.
+  checkThinAirports = CHECK_THIN_AIRPORTS,
 } = {}) {
   const providers = providerNames ?? configuredProviders();
   if (!providers.length) {

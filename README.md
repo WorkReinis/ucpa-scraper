@@ -323,7 +323,7 @@ provider exposes full schedule detail for the outbound leg only — the
 return leg's own departure time is never returned, only the bundled total —
 so the return leg's fit within the shuttle-transfer window is not verified;
 that's an accepted risk, not an oversight. A full season is therefore about
-30 base searches, refreshed every 10 days (`FLIGHT_REFRESH_DAYS`). Each date pair queries only airports serving packages on
+30 base searches, refreshed every 7 days (`FLIGHT_REFRESH_DAYS`). Each date pair queries only airports serving packages on
 those dates. If Google omits one
 origin x resort-gateway cell—or returns candidates but none survive the
 date, stop, and transfer-window filters—one deeper retry searches exactly
