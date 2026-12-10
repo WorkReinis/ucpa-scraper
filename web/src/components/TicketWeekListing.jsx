@@ -105,7 +105,11 @@ export default function TicketWeekListing({
   const hasShuttle = hasFlight && Number.isFinite(d.flight_shuttle_price);
   const totalPrice = tripTotal(d);
   const seatsTier = soldOut ? "sold-out" : d.seats_left <= 2 ? "critical" : d.seats_left <= 5 ? "low" : "ok";
-  const googleFlights = showFlights ? googleFlightsUrl(d) : null;
+  // No quote for these dates: the figure is the region's typical fare
+  // (staticCatalog applyFlightEstimates), so there is no itinerary to show
+  // or link to.
+  const estimated = Boolean(d.flight_estimated);
+  const googleFlights = showFlights && !estimated ? googleFlightsUrl(d) : null;
   const compactFlightLine = [
     `${fmtShortDate(d.flight_depart_date)} – ${fmtShortDate(d.flight_return_date, true)}`,
     outboundRoute(d),
@@ -174,7 +178,7 @@ export default function TicketWeekListing({
         <div className="ticket-stub">
           <div>
             <div className="ticket-price-row">
-              <span className="ticket-price">{fmtPrice(includeFlightCosts ? totalPrice : d.price)}</span>
+              <span className="ticket-price">{includeFlightCosts && estimated ? "~" : ""}{fmtPrice(includeFlightCosts ? totalPrice : d.price)}</span>
               {!includeFlightCosts && d.price_prev != null && d.delta_eur !== 0 && <span className="ticket-was">{fmtPrice(d.price_prev)}</span>}
             </div>
             {/* Icons stand in for "package", "flight" and "shuttle"; the words stay
@@ -184,7 +188,7 @@ export default function TicketWeekListing({
                 aria-label={`${fmtPrice(d.price)} package plus ${fmtPrice(d.flight_price)} flight${hasShuttle ? ` plus about ${fmtPrice(d.flight_shuttle_price)} shuttle` : ""}`}>
                 <span className="ticket-price-part" title="Package">{IconBed}{fmtPrice(d.price)}</span>
                 <span aria-hidden="true">+</span>
-                <span className="ticket-price-part" title="Flight">{IconPlane}{fmtPrice(d.flight_price)}</span>
+                <span className="ticket-price-part" title={estimated ? "Flight, typical fare for this region" : "Flight"}>{IconPlane}{estimated ? "~" : ""}{fmtPrice(d.flight_price)}</span>
                 {hasShuttle && <>
                   <span aria-hidden="true">+</span>
                   <span className="ticket-price-part" title="Shuttle, estimated">{IconBus}~{fmtPrice(d.flight_shuttle_price)}</span>
@@ -213,7 +217,9 @@ export default function TicketWeekListing({
           }}>
           {includeFlightCosts && (
             <div className="ticket-flight-summary">
-              {hasFlight ? <>{IconPlane}<span>{compactFlightLine}</span></> : <span>{flightUnavailableCopy}</span>}
+              {estimated
+                ? <span>No flight quote for these dates yet · using the typical fare for this region</span>
+                : hasFlight ? <>{IconPlane}<span>{compactFlightLine}</span></> : <span>{flightUnavailableCopy}</span>}
             </div>
           )}
           <div className="ticket-links">

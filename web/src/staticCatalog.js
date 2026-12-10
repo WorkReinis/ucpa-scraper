@@ -69,11 +69,90 @@ export function resolveFlightQuote(row, originGroup = "de") {
   };
 }
 
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+/** Typical flight + shuttle per region, from the quotes the selected origin
+ *  does have: the median over distinct date pairs, so a week with many
+ *  packages doesn't count many times. Takes rows already through
+ *  resolveFlightQuote. Regions with no quote at all get no entry. */
+export function flightEstimatesByRegion(rows) {
+  const byRegion = new Map();
+  for (const row of rows) {
+    if (!Number.isFinite(row.flight_price) || row.flight_estimated) continue;
+    const pairs = byRegion.get(row.region) ?? new Map();
+    pairs.set(`${row.flight_depart_date}|${row.flight_return_date}`, {
+      price: row.flight_price,
+      shuttle: Number.isFinite(row.flight_shuttle_price) ? row.flight_shuttle_price : null,
+    });
+    byRegion.set(row.region, pairs);
+  }
+  const estimates = new Map();
+  for (const [region, pairs] of byRegion) {
+    const quotes = [...pairs.values()];
+    const shuttles = quotes.map((q) => q.shuttle).filter((s) => s != null);
+    estimates.set(region, {
+      price: median(quotes.map((q) => q.price)),
+      shuttle: shuttles.length ? median(shuttles) : null,
+    });
+  }
+  return estimates;
+}
+
+/** A week whose dates were never quoted (or found nothing) would otherwise
+ *  show its package price alone: it sorted after every quoted week and
+ *  slipped under a total-price filter as if the travel were free. Give it
+ *  its region's typical fare instead, flagged flight_estimated so the card
+ *  says so. A region with no quotes for this origin is left as it was. */
+export function applyFlightEstimates(rows, estimates) {
+  return rows.map((row) => {
+    if (Number.isFinite(row.flight_price)) return row;
+    const estimate = estimates.get(row.region);
+    if (!estimate) return row;
+    return { ...row, flight_price: estimate.price, flight_shuttle_price: estimate.shuttle, flight_estimated: true };
+  });
+}
+
 /** Package + flight + assumed shuttle: the figure the cards show and the
  *  price sort uses. Without a flight quote it is the package alone. */
 export function tripTotal(row) {
   if (!Number.isFinite(row.flight_price)) return row.price;
   return row.price + row.flight_price + (Number.isFinite(row.flight_shuttle_price) ? row.flight_shuttle_price : 0);
+}
+
+/** The price a card shows: the trip total on a page with flights, the
+ *  package price elsewhere. */
+export function displayPrice(row, includeFlightCosts) {
+  return includeFlightCosts ? tripTotal(row) : row.price;
+}
+
+/** The price filter, applied to what the cards show (so a "max 900" means a
+ *  900 total, flight and shuttle included). Empty bounds are no limit. */
+export function filterByDisplayPrice(rows, { minPrice, maxPrice }, includeFlightCosts) {
+  if (!minPrice && !maxPrice) return rows;
+  const min = minPrice ? Number(minPrice) : -Infinity;
+  const max = maxPrice ? Number(maxPrice) : Infinity;
+  return rows.filter((row) => {
+    const price = displayPrice(row, includeFlightCosts);
+    return price >= min && price <= max;
+  });
+}
+
+/** Lowest and highest displayed price among bookable rows, or null. */
+export function displayPriceRange(rows, includeFlightCosts) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const row of rows) {
+    if (isSoldOut(row)) continue;
+    const price = displayPrice(row, includeFlightCosts);
+    if (!Number.isFinite(price)) continue;
+    if (price < min) min = price;
+    if (price > max) max = price;
+  }
+  return min <= max ? { min, max } : null;
 }
 
 export function isSoldOut(row) {
@@ -83,7 +162,7 @@ export function isSoldOut(row) {
 // Sold-out weeks remain visible evidence, but never outrank a bookable week,
 // regardless of the selected price/date sort.
 export function sortCatalogForDisplay(rows, sort, includeFlightCosts) {
-  const priceOf = includeFlightCosts ? tripTotal : (row) => row.price;
+  const priceOf = (row) => displayPrice(row, includeFlightCosts);
   const direction = sort === "price_desc" ? -1 : 1;
   const byPrice = sort === "price_asc" || sort === "price_desc";
 
