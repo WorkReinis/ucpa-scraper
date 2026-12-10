@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "../src/db.mjs";
 import { AIRPORT_CONFIG_KEY } from "../src/airports.mjs";
-import { runFlightRefresh } from "../src/flights.mjs";
+import { runFlightRefresh, THIN_AIRPORT_EMPTY_LIMIT } from "../src/flights.mjs";
 
 // The provider's round-trip price is already the whole bundled fare -- these
 // fixtures use `price` directly as that bundle total, not a one-way half.
@@ -312,6 +312,51 @@ test("a thin gateway airport recovers a real, cheaper fare the broad search drop
   assert.ok(rows.every((row) => row.dep_airport === "AMS" && row.arr_airport === "GNB"));
   assert.ok(rows.every((row) => row.price_outbound == null && row.price_return == null));
   assert.ok(rows.every((row) => row.pricing_mode === "roundtrip"));
+  db.close();
+});
+
+test("a thin airport that keeps answering 'no flights' stops being retried for the rest of the run", async () => {
+  // Five more weeks on top of the fixture's one: six date pairs, two arrival
+  // modes each. Grenoble has no service from this market on any of them.
+  const db = fixtureDb();
+  for (let week = 1; week <= 5; week++) {
+    db.prepare(
+      `INSERT INTO week
+         (code, start_date, end_date, price, status, seats_left, booked, observed_at)
+       VALUES ('fixture', ?, ?, 700, 'Available', 5, 0, datetime('now'))`
+    ).run(daysFromNow(60 + 7 * week), daysFromNow(66 + 7 * week));
+  }
+  const calls = [];
+  const searchProvider = async ({ destIds, outboundDate }) => {
+    calls.push({ destIds, outboundDate });
+    if (destIds === "GNB") throw new Error("Google Flights hasn't returned any results for this query.");
+    return {
+      provider: "serpapi",
+      secrets: [],
+      raw: {
+        search_parameters: { engine: "google_flights" },
+        best_flights: [
+          itinerary("AMS", "GVA", 280, outboundDate, "08:00", "09:35"),
+          itinerary("AMS", "GVA", 290, outboundDate, "10:00", "11:35"),
+          itinerary("AMS", "LYS", 300, outboundDate, "09:00", "10:35"),
+          itinerary("AMS", "LYS", 310, outboundDate, "11:00", "12:35"),
+        ],
+        other_flights: [],
+      },
+    };
+  };
+
+  const summary = await runFlightRefresh({
+    db, providerNames: ["serpapi"], originGroupIds: ["nl"], searchProvider, delay: async () => {},
+  });
+
+  // THIN_AIRPORT_EMPTY_LIMIT empty answers per arrival mode, then no more:
+  // 4 Grenoble searches instead of 12.
+  assert.equal(calls.filter((call) => call.destIds === "GNB").length, 2 * THIN_AIRPORT_EMPTY_LIMIT);
+  assert.equal(summary.thinAirportRetriesSkipped, 12 - 2 * THIN_AIRPORT_EMPTY_LIMIT);
+  // Every cell still got its broad-search price.
+  assert.equal(summary.cellsStored, 12);
+  assert.equal(summary.cellsUnpriced, 0);
   db.close();
 });
 
