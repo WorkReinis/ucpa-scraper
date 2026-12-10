@@ -64,6 +64,16 @@ export const MAX_ATTEMPTS_PER_PAIR_WINDOW = Infinity;
 // (the current catalogue is only ~22 distinct weeks, so this cap is about
 // not querying beyond Google's ~11-month booking horizon, not about quota).
 export const FLIGHT_MONTHS_AHEAD = 10;
+// A thin-airport retry (see thinnestGatewayAirport) asks for flights into one
+// gateway airport from one origin market. Some of those routes simply do not
+// exist on a given weekday -- Grenoble is all but Saturday-only, and has no
+// Dutch service at all -- and the 2026-12-01 refresh asked that same question
+// for every date pair anyway: 131 of its 225 searches were Grenoble retries,
+// 120 of them empty. After this many empty answers in a row for one
+// (origin market, airport, arrival mode) the rest of the run stops asking.
+// Arrival mode is part of the key because it fixes the weekday flown.
+export const THIN_AIRPORT_EMPTY_LIMIT = 2;
+const NO_FLIGHTS_ERROR = /hasn't returned any results/i;
 const DELAY_MS = 1200;  // pacing between searches, same manners as scrape.mjs
 
 // 'standard': fly out on the package's own start_date (Sunday check-in).
@@ -539,6 +549,7 @@ export async function runFlightRefresh({
     cellsStored: 0,
     cellsUnpriced: 0,
     recoverySearches: 0,
+    thinAirportRetriesSkipped: 0,
     broadSearches: 0,
     targetedRetries: 0,
     searched: 0,
@@ -629,6 +640,10 @@ export async function runFlightRefresh({
     summary.errors.push(lastError.message);
     throw lastError;
   };
+
+  // Consecutive empty thin-airport retries, by origin market, airport and
+  // arrival mode, across every date pair of this run.
+  const emptyThinRetries = new Map();
 
   outer:
   for (const { start_date, end_date, gatewayIds } of pairs) {
@@ -779,6 +794,11 @@ export async function runFlightRefresh({
           if (cellNeedsTargetedRetry(cell)) continue;
           const airport = thinnestGatewayAirport(broadRaw, { gateway, originGroup, direction });
           if (!airport) continue;
+          const thinKey = `${originGroup.id}|${airport}|${arrivalMode}`;
+          if ((emptyThinRetries.get(thinKey) ?? 0) >= THIN_AIRPORT_EMPTY_LIMIT) {
+            summary.thinAirportRetriesSkipped++;
+            continue;
+          }
           let recoverySearch;
           try {
             recoverySearch = await runSearch({
@@ -799,6 +819,7 @@ export async function runFlightRefresh({
               _db, recoverySearch.searchId, narrowCell.price != null ? "success" : "no_result"
             );
             summary.recoverySearches++;
+            emptyThinRetries.set(thinKey, narrowCell.price != null ? 0 : (emptyThinRetries.get(thinKey) ?? 0) + 1);
             const current = covered.get(cellKey);
             const better = narrowCell.price != null && (current.price == null || narrowCell.price < current.price);
             if (better) covered.set(cellKey, narrowCell);
@@ -819,6 +840,9 @@ export async function runFlightRefresh({
               `  ! ${originGroup.id}/${gateway.id} ${direction} thin-airport (${airport}) retry failed, ` +
               `keeping the existing cell price rather than losing the whole leg: ${error.message}`
             );
+            if (NO_FLIGHTS_ERROR.test(error.message)) {
+              emptyThinRetries.set(thinKey, (emptyThinRetries.get(thinKey) ?? 0) + 1);
+            }
             // Same reasoning as the first pass: only genuine cross-provider
             // exhaustion should stop spending; this cell just keeps whatever
             // price the broad search (or the first pass) already found.
