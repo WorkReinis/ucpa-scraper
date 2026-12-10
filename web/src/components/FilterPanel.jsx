@@ -42,6 +42,51 @@ function Toggle({ checked, onChange, children }) {
   );
 }
 
+const PRICE_STEP = 50;
+const fmtEuro = (n) => `€${n.toLocaleString("en-GB")}`;
+
+// Two native range inputs stacked on one track: each stays focusable and
+// arrow-key adjustable, and only their thumbs take pointer events (App.css
+// .price-range-input) so either handle can be grabbed. The bounds are the
+// catalogue's own price range widened to whole steps; a handle resting on
+// its bound means "no limit" and clears that side of the filter.
+function PriceRange({ range, minPrice, maxPrice, onChange }) {
+  const floor = Math.floor((range?.min ?? 0) / PRICE_STEP) * PRICE_STEP;
+  const ceil = Math.max(Math.ceil((range?.max ?? 0) / PRICE_STEP) * PRICE_STEP, floor + PRICE_STEP);
+  const clamp = (n) => Math.min(Math.max(n, floor), ceil);
+  const lo = Math.min(minPrice ? clamp(Number(minPrice)) : floor, ceil - PRICE_STEP);
+  const hi = Math.max(maxPrice ? clamp(Number(maxPrice)) : ceil, lo + PRICE_STEP);
+  const pct = (n) => ((n - floor) / (ceil - floor)) * 100;
+  const active = lo > floor || hi < ceil;
+  const emit = (nextLo, nextHi) => onChange({
+    minPrice: nextLo > floor ? String(nextLo) : "",
+    maxPrice: nextHi < ceil ? String(nextHi) : "",
+  });
+  return (
+    <div className="price-range">
+      <div className="price-range-head">
+        <span className="price-range-readout">{fmtEuro(lo)} – {fmtEuro(hi)}</span>
+        {active && <button type="button" className="price-range-reset" onClick={() => emit(floor, ceil)}>Reset</button>}
+      </div>
+      <div className="price-range-track">
+        <div className="price-range-rail" />
+        <div className="price-range-fill" style={{ left: `${pct(lo)}%`, width: `${pct(hi) - pct(lo)}%` }} />
+        <input
+          type="range" className="price-range-input" aria-label="Minimum price in euros"
+          min={floor} max={ceil} step={PRICE_STEP} value={lo}
+          onChange={(e) => emit(Math.min(Number(e.target.value), hi - PRICE_STEP), hi)}
+        />
+        <input
+          type="range" className="price-range-input" aria-label="Maximum price in euros"
+          min={floor} max={ceil} step={PRICE_STEP} value={hi}
+          onChange={(e) => emit(lo, Math.max(Number(e.target.value), lo + PRICE_STEP))}
+        />
+      </div>
+      <div className="price-range-bounds"><span>{fmtEuro(floor)}</span><span>{fmtEuro(ceil)}</span></div>
+    </div>
+  );
+}
+
 export default function FilterPanel({
   meta, value, onChange,
   includeFlightCosts, onIncludeFlightCostsChange,
@@ -51,7 +96,6 @@ export default function FilterPanel({
   favOnly, onFavOnlyChange, favCount,
 }) {
   const set = (patch) => onChange({ ...value, ...patch });
-  const wholePrice = (key, raw) => set({ [key]: raw.replace(/\D/g, "") });
   const toggleIn = (key, opt) => {
     const list = value[key];
     set({ [key]: list.includes(opt) ? list.filter((v) => v !== opt) : [...list, opt] });
@@ -147,25 +191,7 @@ export default function FilterPanel({
       </Collapsible>
 
       <Collapsible label="Price" activeCount={value.minPrice || value.maxPrice ? 1 : 0}>
-        <div className="range-row">
-          <input
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            placeholder={meta.priceRange?.min != null ? Math.ceil(meta.priceRange.min) : "min"}
-            value={value.minPrice}
-            onChange={(e) => wholePrice("minPrice", e.target.value)}
-          />
-          <span>–</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            placeholder={meta.priceRange?.max != null ? Math.ceil(meta.priceRange.max) : "max"}
-            value={value.maxPrice}
-            onChange={(e) => wholePrice("maxPrice", e.target.value)}
-          />
-        </div>
+        <PriceRange range={meta.priceRange} minPrice={value.minPrice} maxPrice={value.maxPrice} onChange={set} />
       </Collapsible>
 
       <div className="filter-panel-switches">
