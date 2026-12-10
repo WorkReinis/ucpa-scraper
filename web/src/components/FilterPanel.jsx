@@ -63,8 +63,8 @@ export default function FilterPanel({
       <h2>Filters</h2>
 
       {/* First control on purpose: where you fly from reprices every card,
-          so it's the decision users start with. With a single origin
-          (Berlin) there is nothing to choose, so it isn't shown. */}
+          so it's the decision users start with. Berlin is the one kept
+          current; the other origins show their last stored quotes. */}
       {showFlights && meta.originGroups?.length > 1 && (
         <div className="filter-group filter-group-fit-content">
           <div className="filter-group-title filter-group-title-static">Flying from</div>

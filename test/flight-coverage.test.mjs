@@ -111,11 +111,25 @@ test("catalogue quotes carry the assumed shuttle cost for the airport they land 
   quote(south, "southern-alps", "TRN,MRS,GVA,LYS", "MRS", 260); // 3.25h -> 100
   quote(pyr, "pyrenees", "TLS", "TLS", 210);              // 2.0h -> 60
   quote(none, "northern-alps", "GVA,LYS", null, null);    // searched, nothing viable
+  // An archived origin's quote, fetched under an older policy and landing at
+  // an airport since cut from the gateway: still displayed, frozen as stored.
+  insertFlightPrice(db, {
+    origins: "LHR,LGW,LTN,STN", dests: "GNB,GVA,LYS", gateway: "northern-alps", origin_group: "uk",
+    arrival_mode: "early", provider: "serpapi", config_key: "an-older-policy",
+    outbound_date: north.early, return_date: north.end,
+    price: 110, pricing_mode: "roundtrip", dep_airport: "LGW", arr_airport: "GNB",
+    airline: null, stops: null, duration_min: null, details_scope: "both",
+    return_dep_airport: "GNB", return_arr_airport: "LGW",
+  });
 
   const weeks = new Map(getWeeksData(db).map((row) => [row.code, row]));
   const early = (code) => weeks.get(code).flight_quotes.de.early;
-  assert.deepEqual(Object.keys(weeks.get("north").flight_quotes), ["de"]);
+  // Berlin first, then the archived origins that are displayed but not refreshed.
+  assert.deepEqual(Object.keys(weeks.get("north").flight_quotes), ["de", "nl", "uk"]);
   assert.deepEqual(Object.keys(weeks.get("north").flight_quotes.de), ["early"]);
+  assert.equal(weeks.get("north").flight_quotes.uk.early.price, 110);
+  assert.equal(weeks.get("north").flight_quotes.uk.early.shuttle_price, 70);
+  assert.equal(weeks.get("north").flight_quotes.nl.early, null);
   assert.equal(early("north").shuttle_price, 90);
   assert.equal(early("south").shuttle_price, 100);
   assert.equal(early("pyr").shuttle_price, 60);

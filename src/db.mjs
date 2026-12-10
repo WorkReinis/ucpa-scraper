@@ -1,11 +1,15 @@
 import { DatabaseSync } from "node:sqlite";
-import { AIRPORT_CONFIG_KEY, gatewayAirportAllowedSql, originGroupAirportAllowedSql, RETIRED_GATEWAY_IDS } from "./airports.mjs";
+import {
+  AIRPORT_CONFIG_KEY, ARCHIVED_ORIGIN_GROUPS, gatewayAirportAllowedSql, originGroupAirportAllowedSql, RETIRED_GATEWAY_IDS,
+} from "./airports.mjs";
 
 const SQL_AIRPORT_CONFIG_KEY = AIRPORT_CONFIG_KEY.replaceAll("'", "''");
 // A row fetched under an older config_key is still fully trustworthy when it
 // used the trusted separate-one-way methodology and every airport it touched
 // is still on today's allowed list -- only a tuning change (e.g. ZRH's cut),
 // not a methodology change, moved it off the exact-match branch above.
+// Ids are build-time constants from airports.mjs, never user input.
+const SQL_ARCHIVED_ORIGIN = `(f2.origin_group IN (${ARCHIVED_ORIGIN_GROUPS.map((g) => `'${g.id}'`).join(",")}))`;
 const SQL_ROW_STILL_COMPLIANT = `(
   f2.pricing_mode = 'separate'
   AND f2.price IS NOT NULL AND f2.price_outbound IS NOT NULL AND f2.price_return IS NOT NULL
@@ -373,6 +377,9 @@ JOIN product p ON p.code = w.code;
 -- 2, only when neither above exists: the trustworthy historical round-trip
 -- totals -- legacy rows with no separately priced one-way halves. This
 -- deliberately rejects the later, incorrect outbound + return sums.
+-- An archived origin group (airports.mjs ARCHIVED_ORIGIN_GROUPS) is exempt
+-- from all of that: it is displayed frozen and never requoted, so its newest
+-- stored row per cell is simply what it shows.
 CREATE VIEW v_flight_current AS
 SELECT f.*
 FROM flight_price f
@@ -383,6 +390,7 @@ WHERE f.rowid = (
     AND f2.arrival_mode = f.arrival_mode
     AND (
       f2.config_key = '${SQL_AIRPORT_CONFIG_KEY}'
+      OR ${SQL_ARCHIVED_ORIGIN}
       OR ${SQL_ROW_STILL_COMPLIANT}
       OR (
         f2.config_key = 'legacy'
@@ -395,6 +403,7 @@ WHERE f.rowid = (
   ORDER BY
     CASE
       WHEN f2.config_key = '${SQL_AIRPORT_CONFIG_KEY}' THEN 0
+      WHEN ${SQL_ARCHIVED_ORIGIN} THEN 0
       WHEN ${SQL_ROW_STILL_COMPLIANT} THEN 1
       ELSE 2
     END,

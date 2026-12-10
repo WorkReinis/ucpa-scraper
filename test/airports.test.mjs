@@ -125,8 +125,11 @@ test("shuttle cost is the transfer duration at the shared hourly rate, rounded t
     }
   }
   // Cut airport (Grenoble), airport in the wrong gateway, unknown gateway.
-  assert.equal(shuttleCostFor("northern-alps", "GNB"), null);
-  assert.equal(shuttleCostFor("southern-alps", "GNB"), null);
+  // Grenoble was cut from both gateways, but archived London quotes still
+  // land there, so it keeps a figure from its old transfer durations.
+  assert.equal(shuttleCostFor("northern-alps", "GNB"), 70);  // 2.25h
+  assert.equal(shuttleCostFor("southern-alps", "GNB"), 75);  // 2.5h
+  assert.equal(shuttleCostFor("northern-alps", "ZRH"), null);
   assert.equal(shuttleCostFor("pyrenees", "GVA"), null);
   assert.equal(shuttleCostFor("nope", "GVA"), null);
 });
