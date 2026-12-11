@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { durationLabel, monthLabel } from "../formatters";
+import { durationLabel, monthLabel, weekRangeLabel } from "../formatters";
 
 // Collapsed by default -- the panel grows to fit whatever the user opens
 // instead of scrolling internally, so starting every group closed keeps it
@@ -43,7 +43,9 @@ function Toggle({ checked, onChange, children }) {
 }
 
 const PRICE_STEP = 50;
+const ELEVATION_STEP = 50;
 const fmtEuro = (n) => `€${n.toLocaleString("en-GB")}`;
+const fmtMeters = (n) => `${n.toLocaleString("en-GB")} m`;
 
 // Two native range inputs stacked on one track: each stays focusable and
 // arrow-key adjustable, and only their thumbs take pointer events (App.css
@@ -87,6 +89,39 @@ function PriceRange({ range, minPrice, maxPrice, onChange }) {
   );
 }
 
+// Single-handle minimum threshold on each resort's median piste elevation
+// (src/resorts.mjs). Resting on the left bound means "any elevation" and
+// clears the filter; dragging right keeps only resorts at or above that mark.
+function ElevationFloor({ range, minElevation, onChange }) {
+  const floor = Math.floor((range?.min ?? 0) / ELEVATION_STEP) * ELEVATION_STEP;
+  const ceil = Math.max(Math.ceil((range?.max ?? 0) / ELEVATION_STEP) * ELEVATION_STEP, floor + ELEVATION_STEP);
+  const clamp = (n) => Math.min(Math.max(n, floor), ceil);
+  const lo = minElevation ? clamp(Number(minElevation)) : floor;
+  const pct = (n) => ((n - floor) / (ceil - floor)) * 100;
+  const active = lo > floor;
+  const emit = (nextLo) => onChange({ minElevation: nextLo > floor ? String(nextLo) : "" });
+  return (
+    <div className="price-range">
+      <div className="price-range-head">
+        <span className="price-range-readout">{active ? `${fmtMeters(lo)}+` : "Any"}</span>
+        {active
+          ? <button type="button" className="price-range-reset" onClick={() => emit(floor)}>Reset</button>
+          : <span className="elevation-hint">Median piste height</span>}
+      </div>
+      <div className="price-range-track">
+        <div className="price-range-rail" />
+        <div className="price-range-fill" style={{ left: `${pct(lo)}%`, width: `${100 - pct(lo)}%` }} />
+        <input
+          type="range" className="price-range-input" aria-label="Minimum median piste elevation in meters"
+          min={floor} max={ceil} step={ELEVATION_STEP} value={lo}
+          onChange={(e) => emit(Number(e.target.value))}
+        />
+      </div>
+      <div className="price-range-bounds"><span>{fmtMeters(floor)}</span><span>{fmtMeters(ceil)}</span></div>
+    </div>
+  );
+}
+
 export default function FilterPanel({
   meta, value, onChange,
   // Bounds for the price slider, in the price the cards show; falls back to
@@ -100,10 +135,22 @@ export default function FilterPanel({
 }) {
   const set = (patch) => onChange({ ...value, ...patch });
   const toggleIn = (key, opt) => {
-    const list = value[key];
+    const list = value[key] ?? [];
     set({ [key]: list.includes(opt) ? list.filter((v) => v !== opt) : [...list, opt] });
   };
+  const toggleMonth = (m) => {
+    const months = value.month;
+    if (months.includes(m)) {
+      set({
+        month: months.filter((v) => v !== m),
+        week: (value.week ?? []).filter((w) => !w.startsWith(`${m}-`)),
+      });
+    } else {
+      set({ month: [...months, m] });
+    }
+  };
   const countOf = (counts, key) => counts?.[key] ?? 0;
+  const hasElevationFilter = meta.elevationRange?.min != null && meta.elevationRange.max > meta.elevationRange.min;
 
   return (
     <aside className="filter-panel">
@@ -130,12 +177,32 @@ export default function FilterPanel({
         </div>
       )}
 
-      <Collapsible label="Month" activeCount={value.month.length} fitContent>
-        {meta.months.map((m) => (
-          <Checkbox key={m} checked={value.month.includes(m)} onChange={() => toggleIn("month", m)}>
-            {monthLabel(m)}
-          </Checkbox>
-        ))}
+      <Collapsible label="Month" activeCount={value.month.length + (value.week?.length ?? 0)}>
+        {meta.months.map((m) => {
+          const checked = value.month.includes(m);
+          const weeks = meta.weeksByMonth?.[m] ?? [];
+          return (
+            <div key={m} className="month-option">
+              <Checkbox checked={checked} onChange={() => toggleMonth(m)} count={countOf(meta.monthCounts, m)}>
+                {monthLabel(m)}
+              </Checkbox>
+              {checked && weeks.length > 0 && (
+                <div className="month-weeks" role="group" aria-label={`Weeks in ${monthLabel(m)}`}>
+                  {weeks.map((w) => (
+                    <Checkbox
+                      key={w}
+                      checked={(value.week ?? []).includes(w)}
+                      onChange={() => toggleIn("week", w)}
+                      count={countOf(meta.weekCounts, w)}
+                    >
+                      {weekRangeLabel(w)}
+                    </Checkbox>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </Collapsible>
 
       {meta.durationGroups?.length > 0 && <Collapsible label="Duration" activeCount={value.duration.length} fitContent>
@@ -158,6 +225,12 @@ export default function FilterPanel({
           </div>
         ))}
       </Collapsible>
+
+      {hasElevationFilter && (
+        <Collapsible label="Elevation" activeCount={value.minElevation ? 1 : 0}>
+          <ElevationFloor range={meta.elevationRange} minElevation={value.minElevation} onChange={set} />
+        </Collapsible>
+      )}
 
       {/* A page with a single activity (hiking) has nothing to choose here. */}
       {meta.activities.length > 1 && <Collapsible label="Activity" activeCount={value.activity.length}>

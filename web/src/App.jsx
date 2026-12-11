@@ -77,9 +77,11 @@ const DEFAULT_FILTERS = {
   instructionType: [],
   ageGroup: [],
   duration: [],
+  minElevation: "",
   minPrice: "",
   maxPrice: "",
   month: [],
+  week: [],
   sort: "price_asc",
   // Flight-quote selection, not a data filter: every row carries its quotes,
   // so this never triggers a re-fetch -- deliberately excluded from
@@ -171,8 +173,10 @@ function hasActiveFilters(filters, favOnly) {
     filters.tier.length > 0 ||
     filters.instructionType.length > 0 ||
     filters.month.length > 0 ||
+    filters.week.length > 0 ||
     filters.ageGroup.length > 0 ||
     filters.duration.length > 0 ||
+    Boolean(filters.minElevation) ||
     Boolean(filters.minPrice) ||
     Boolean(filters.maxPrice) ||
     favOnly
@@ -246,7 +250,9 @@ function CatalogPage({ page }) {
     instructionType: filters.instructionType,
     ageGroup: filters.ageGroup,
     duration: filters.duration,
+    minElevation: filters.minElevation,
     month: filters.month,
+    week: filters.week,
   });
   // The price range is not in that key on purpose: it is applied here, to
   // the price each card shows (the trip total where flights are quoted),
@@ -319,8 +325,10 @@ function CatalogPage({ page }) {
     filters.tier.length +
     filters.instructionType.length +
     filters.month.length +
+    filters.week.length +
     filters.ageGroup.length +
     filters.duration.length +
+    (filters.minElevation ? 1 : 0) +
     (filters.minPrice || filters.maxPrice ? 1 : 0) +
     (favOnly ? 1 : 0);
   const refreshSchedule = meta?.refreshSchedule ?? {

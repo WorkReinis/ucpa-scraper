@@ -13,3 +13,20 @@ export function monthLabel(ym) {
   const [y, m] = ym.split("-");
   return `${MONTH_NAMES[m] ?? m} ${y}`;
 }
+
+// "2027-03-22..2027-03-28" -> "22–28 Mar" (or "22–28 Mar 2027" on chips).
+export function weekRangeLabel(rangeId, { includeYear = false } = {}) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})\.\.\d{4}-\d{2}-(\d{2})$/.exec(String(rangeId ?? ""));
+  if (!match) return String(rangeId ?? "");
+  const [, year, month, startDay, endDay] = match;
+  const d1 = Number(startDay);
+  const d2 = Number(endDay);
+  const days = d1 === d2 ? `${d1}` : `${d1}–${d2}`;
+  const mon = MONTH_NAMES[month] ?? month;
+  return includeYear ? `${days} ${mon} ${year}` : `${days} ${mon}`;
+}
+
+export function elevationLabel(meters) {
+  const n = Number(meters);
+  return Number.isFinite(n) ? `${n.toLocaleString("en-GB")} m+` : String(meters ?? "");
+}

@@ -1,4 +1,4 @@
-import { durationLabel, monthLabel } from "../formatters";
+import { durationLabel, elevationLabel, monthLabel, weekRangeLabel } from "../formatters";
 
 // One row per active filter value, each removable on its own, plus a
 // "Clear all". Reads the same `filters` object FilterPanel edits and calls
@@ -6,6 +6,7 @@ import { durationLabel, monthLabel } from "../formatters";
 // view onto that state, not a second source of truth.
 const LIST_GROUPS = [
   { key: "month", group: "Month", label: monthLabel },
+  { key: "week", group: "Week", label: (value) => weekRangeLabel(value, { includeYear: true }) },
   { key: "duration", group: "Duration", label: durationLabel },
   { key: "resort", group: "Resort" },
   { key: "activity", group: "Activity" },
@@ -18,14 +19,29 @@ export default function ActiveFilters({ filters, onChange, favOnly, onFavOnlyCha
   const chips = [];
 
   for (const { key, group, label } of LIST_GROUPS) {
-    for (const val of filters[key]) {
+    for (const val of filters[key] ?? []) {
       chips.push({
         id: `${key}-${val}`,
         group,
         label: label ? label(val) : val,
-        remove: () => onChange({ ...filters, [key]: filters[key].filter((v) => v !== val) }),
+        remove: key === "month"
+          ? () => onChange({
+            ...filters,
+            month: filters.month.filter((v) => v !== val),
+            week: (filters.week ?? []).filter((w) => !w.startsWith(`${val}-`)),
+          })
+          : () => onChange({ ...filters, [key]: (filters[key] ?? []).filter((v) => v !== val) }),
       });
     }
+  }
+
+  if (filters.minElevation) {
+    chips.push({
+      id: "elevation",
+      group: "Elevation",
+      label: elevationLabel(filters.minElevation),
+      remove: () => onChange({ ...filters, minElevation: "" }),
+    });
   }
 
   if (filters.minPrice || filters.maxPrice) {

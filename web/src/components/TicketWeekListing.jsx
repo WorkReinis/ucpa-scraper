@@ -158,7 +158,12 @@ export default function TicketWeekListing({
           <div className="ticket-hero">
             <div className="ticket-hero-main">
               <h3 className="ticket-resort" title={d.resort}>{d.resort}</h3>
-              <div className="ticket-region">{d.region}</div>
+              <div className="ticket-region">
+                {d.region}
+                {d.ski_elevation_m != null && (
+                  <span title="Median piste elevation of this ski area"> · ~{d.ski_elevation_m.toLocaleString("en-GB")} m</span>
+                )}
+              </div>
             </div>
             <div className="ticket-when">
               <span className="ticket-label">{tripWording ? "Starts" : "Week of"}</span>

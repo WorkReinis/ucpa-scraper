@@ -126,7 +126,13 @@ export default function WeekListing({ d, includeFlightCosts = false, compact = f
         <div className="meta-row">
           <span className={`meta-item seats seats-${seatsTier}`}>{IconSeat}<span>{soldOut ? "Sold out" : `${d.seats_left} seat${d.seats_left === 1 ? "" : "s"}`}</span></span>
           <span className="meta-item">{IconCalendar}<span>{fmtDate(d.start_date)}</span></span>
-          <span className="meta-item">{IconPin}<span>{d.resort} · {d.region}</span></span>
+          <span className="meta-item">
+            {IconPin}
+            <span>
+              {d.resort} · {d.region}
+              {d.ski_elevation_m != null ? ` · ~${d.ski_elevation_m.toLocaleString("en-GB")} m` : ""}
+            </span>
+          </span>
           <span className="meta-item">{IconLevel}<span>{levelTier(d.level)}</span></span>
           <span className="meta-item">{IconCoaching}<span>{d.instruction_type}</span></span>
           <a

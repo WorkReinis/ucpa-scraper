@@ -63,7 +63,12 @@ export const HIDDEN_ACTIVITIES = [
 // other summer activities) never changes a single row, facet or count on the
 // ski page.
 export const SECTIONS = {
-  winter: { id: "winter", label: "Winter sports" },
+  winter: {
+    id: "winter",
+    label: "Winter sports",
+    // Piste-elevation filter (src/resorts.mjs); meaningless for treks or bike tours.
+    elevationFilter: true,
+  },
   hiking: {
     id: "hiking",
     label: "Hiking & trekking",

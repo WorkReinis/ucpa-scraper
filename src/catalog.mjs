@@ -4,6 +4,8 @@ import {
   groupsOf, groupsPresent, HIDDEN_ACTIVITIES, NON_WINTER_ACTIVITIES, sectionById,
 } from "./activities.mjs";
 import { DURATION_BANDS, durationBandOf, parseDurationBand } from "./durations.mjs";
+import { resolveDateFilter, weekRangeOf } from "./month-weeks.mjs";
+import { resortsAtOrAboveElevation, skiElevationFor } from "./resorts.mjs";
 import { FRENCH_REGIONS } from "./categories.mjs";
 import { findUnknownCategories } from "./categories.mjs";
 import { FLIGHT_REFRESH_DAYS, MONTHLY_SEARCH_LIMIT, ARRIVAL_MODES } from "./flights.mjs";
@@ -78,6 +80,7 @@ function translateListing(row, section) {
   return {
     ...clean,
     flight_quotes,
+    ...(section.elevationFilter ? { ski_elevation_m: skiElevationFor(row.resort) } : {}),
     activity_groups: groupsOf(row.activity),
     tier: tierOf(row.level),
     title: titleFor(section, row.title),
@@ -287,6 +290,44 @@ function durationMeta(facetRows) {
   };
 }
 
+function elevationMeta(resortsByRegion, facetRows) {
+  const resortElevations = {};
+  for (const resorts of Object.values(resortsByRegion)) {
+    for (const resort of resorts) {
+      const meters = skiElevationFor(resort);
+      if (meters != null) resortElevations[resort] = meters;
+    }
+  }
+  const bookableElevations = facetRows
+    .map((row) => skiElevationFor(row.resort))
+    .filter((meters) => meters != null);
+  const elevationRange = bookableElevations.length
+    ? { min: Math.min(...bookableElevations), max: Math.max(...bookableElevations) }
+    : { min: null, max: null };
+  return { elevationRange, resortElevations };
+}
+
+function weekSubfilterMeta(facetRows) {
+  const monthCounts = {};
+  const weekCounts = {};
+  const weeksByMonthSet = new Map();
+  for (const row of facetRows) {
+    if (!row.start_date) continue;
+    const ym = row.start_date.slice(0, 7);
+    monthCounts[ym] = (monthCounts[ym] ?? 0) + 1;
+    const rangeId = weekRangeOf(row.start_date);
+    if (!rangeId) continue;
+    weekCounts[rangeId] = (weekCounts[rangeId] ?? 0) + 1;
+    if (!weeksByMonthSet.has(ym)) weeksByMonthSet.set(ym, new Set());
+    weeksByMonthSet.get(ym).add(rangeId);
+  }
+  const weeksByMonth = {};
+  for (const [ym, set] of [...weeksByMonthSet.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    weeksByMonth[ym] = [...set].sort();
+  }
+  return { monthCounts, weeksByMonth, weekCounts };
+}
+
 export function getFiltersData(db, { flightsConfigured = false, section } = {}) {
   const scope = sectionScope(section);
   const inSection = scope.product;
@@ -309,7 +350,7 @@ export function getFiltersData(db, { flightsConfigured = false, section } = {}) 
        WHERE ${col} IS NOT NULL AND ${inSection} ORDER BY ${col}`
     ).all(...scope.params).map((r) => r.v);
   const facetRows = db.prepare(
-    `SELECT resort, activity, level, instruction_type, age_min, age_max, days
+    `SELECT resort, activity, level, instruction_type, age_min, age_max, days, start_date
      FROM v_week_listing WHERE seats_left > 0 AND ${scope.code("")}`
   ).all(...scope.params);
   const tally = (mapper) => {
@@ -363,6 +404,8 @@ export function getFiltersData(db, { flightsConfigured = false, section } = {}) 
     ageGroups,
     ageGroupCounts: tally((r) => r.age_min != null && r.age_max != null ? [`${r.age_min}-${r.age_max}`] : []),
     ...(scope.section.durationFilter ? durationMeta(facetRows) : {}),
+    ...(scope.section.elevationFilter ? elevationMeta(resortsByRegion, facetRows) : {}),
+    ...weekSubfilterMeta(facetRows),
     priceRange: { min: priceRangeRow.min, max: priceRangeRow.max },
     months: db
       .prepare(
@@ -439,12 +482,30 @@ export function getWeeksData(db, q = {}) {
     params.push(...bands.flatMap((b) => (b.max == null ? [b.min] : [b.min, b.max])));
   }
 
+  if (q.minElevation) {
+    if (!scope.section.elevationFilter) {
+      where.push("1 = 0");
+    } else {
+      const allowed = resortsAtOrAboveElevation(q.minElevation);
+      if (!allowed.length) allowed.push("__none__");
+      where.push(`resort IN (${allowed.map(() => "?").join(",")})`);
+      params.push(...allowed);
+    }
+  }
+
   if (q.minPrice) { where.push("wl.price >= ?"); params.push(Number(q.minPrice)); }
   if (q.maxPrice) { where.push("wl.price <= ?"); params.push(Number(q.maxPrice)); }
-  if (q.month && (!Array.isArray(q.month) || q.month.length > 0)) {
-    const months = [].concat(q.month);
-    where.push(`(${months.map(() => "substr(wl.start_date,1,7) = ?").join(" OR ")})`);
-    params.push(...months);
+  const dateFilter = resolveDateFilter(q.month, q.week);
+  if (dateFilter) {
+    const clauses = [
+      ...dateFilter.wholeMonths.map(() => "substr(wl.start_date,1,7) = ?"),
+      ...dateFilter.weeks.map(() => "(wl.start_date BETWEEN ? AND ?)"),
+    ];
+    where.push(`(${clauses.join(" OR ")})`);
+    params.push(
+      ...dateFilter.wholeMonths,
+      ...dateFilter.weeks.flatMap((w) => [w.start, w.end]),
+    );
   }
 
   const orderBy = SORTS[q.sort] ?? SORTS.price_asc;
