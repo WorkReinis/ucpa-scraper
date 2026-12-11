@@ -19,6 +19,10 @@ const winterFilterCases = [
   { instructionType: ["Full coaching"] },
   { ageGroup: ["18-25"] },
   { month: ["2027-01"] },
+  { month: ["2027-03"], week: ["2027-03-22..2027-03-28"] },
+  { month: ["2027-03", "2027-04"], week: ["2027-03-22..2027-03-28"] },
+  { minElevation: "2150" },
+  { minElevation: "2450", month: ["2027-04"] },
   { minPrice: "700", maxPrice: "900" },
   { activity: ["Snowboard"], tier: ["Beginner"], month: ["2026-12"] },
 ];

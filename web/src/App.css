@@ -866,6 +866,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+.month-weeks {
+  margin: 2px 0 6px 7px;
+  padding-left: 11px;
+  border-left: 1.5px solid var(--line);
+  animation: slideDown 0.16s ease;
+}
+
+.month-weeks .checkbox-row {
+  padding-block: 4px;
+  font-size: 12.5px;
+}
+
+.elevation-hint {
+  font-size: 11px;
+  color: #64748b;
+}
+
 /* Price filter: two range inputs sharing one track (FilterPanel PriceRange).
    The inputs themselves ignore the pointer so the upper one doesn't cover
    the lower; only the thumbs are grabbable. */

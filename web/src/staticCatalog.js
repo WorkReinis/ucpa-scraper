@@ -5,14 +5,47 @@ function inDurationBand(days, band) {
   return days >= Number(match[1]) && (match[2] === "" || days <= Number(match[2]));
 }
 
+// Same week range ids as src/month-weeks.mjs: "2027-03-22..2027-03-28".
+function parseWeekRange(id) {
+  const match = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(String(id ?? ""));
+  if (!match) return null;
+  const [, start, end] = match;
+  if (start > end || start.slice(0, 7) !== end.slice(0, 7)) return null;
+  const checkDate = (iso) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    if (m < 1 || m > 12) return false;
+    const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return d >= 1 && d <= maxDay;
+  };
+  if (!checkDate(start) || !checkDate(end)) return null;
+  return { month: start.slice(0, 7), start, end };
+}
+
+function matchesDateFilter(startDate, monthList, weekList) {
+  const rawMonths = monthList?.length ? monthList : [];
+  const rawWeeks = weekList?.length ? weekList : [];
+  if (rawMonths.length === 0 && rawWeeks.length === 0) return true;
+  if (!startDate) return false;
+  const weeks = rawWeeks.map(parseWeekRange).filter(Boolean);
+  const narrowedMonths = new Set(weeks.map((w) => w.month));
+  const wholeMonths = rawMonths.filter((m) => !narrowedMonths.has(m));
+  if (wholeMonths.length === 0 && weeks.length === 0) return false;
+  return wholeMonths.includes(startDate.slice(0, 7)) ||
+    weeks.some((w) => startDate >= w.start && startDate <= w.end);
+}
+
 export function matchesCatalogFilters(row, filters) {
   if (filters.resort?.length && !filters.resort.includes(row.resort)) return false;
   if (filters.activity?.length && !filters.activity.some((group) => row.activity_groups?.includes(group))) return false;
   if (filters.tier?.length && !filters.tier.includes(row.tier)) return false;
   if (filters.instructionType?.length && !filters.instructionType.includes(row.instruction_type)) return false;
-  if (filters.month?.length && !filters.month.includes(row.start_date?.slice(0, 7))) return false;
+  if (!matchesDateFilter(row.start_date, filters.month, filters.week)) return false;
   if (filters.ageGroup?.length && !filters.ageGroup.includes(`${row.age_min}-${row.age_max}`)) return false;
   if (filters.duration?.length && !filters.duration.some((band) => inDurationBand(row.days, band))) return false;
+  if (filters.minElevation) {
+    const floor = Number(filters.minElevation);
+    if (!Number.isFinite(floor) || row.ski_elevation_m == null || row.ski_elevation_m < floor) return false;
+  }
   if (filters.minPrice && row.price < Number(filters.minPrice)) return false;
   if (filters.maxPrice && row.price > Number(filters.maxPrice)) return false;
   return true;
